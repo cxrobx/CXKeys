@@ -10,6 +10,9 @@ struct CXSettings: View {
                     NavigationLink { CXLayoutSettings() } label: {
                         Label("Toolbar and layout", systemImage: "keyboard")
                     }.accessibilityIdentifier("cx.layout")
+                    NavigationLink { CXPredictionSettings() } label: {
+                        Label("Predictions and vocabulary", systemImage: "text.bubble")
+                    }.accessibilityIdentifier("cx.predictions")
                     NavigationLink { CXLibrarySettings() } label: {
                         Label("Snippets, links and clips", systemImage: "square.stack")
                     }.accessibilityIdentifier("cx.library")
@@ -17,7 +20,7 @@ struct CXSettings: View {
                         Label("Writing and translation", systemImage: "text.badge.star")
                     }.accessibilityIdentifier("cx.writing")
                 } footer: {
-                    Text("Use the full keyboard for the tools row. Select text before tapping Rewrite, Translate or GIF. You can also search GIFs using a suggested topic.")
+                    Text("Select text, then tap AI to rewrite it or proofread English offline. Translate and GIF search can use the same selection. On narrow keyboards, tap the grid to see all tools.")
                 }
                 Section {
                     NavigationLink { CXSyncSettings() } label: {

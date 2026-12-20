@@ -148,10 +148,28 @@ final class AutocorrectEngine {
     var spellingGuesses: (token: String, guesses: [String])?
     /// Bumped whenever a source of your own words changes, so the decoder's copy is rebuilt.
     private var userWordsRevision = 0
+    /// `CXHiddenSuggestions.generation` when your own words were last counted
+    /// (`noteHiddenSuggestions`).
+    private var hiddenGeneration: UInt64?
     private var userWordsBuilt: (revision: Int, model: ObjectIdentifier)?
     /// Bumped whenever your own words, the language or Suggest swear words change (Swipe
     /// typing rebuilds its lists then).
-    var ownWordsRevision: Int { userWordsRevision }
+    var ownWordsRevision: Int {
+        noteHiddenSuggestions()
+        return userWordsRevision
+    }
+
+    /// A word hidden or offered again since the decoder's and Swipe typing's lists were made:
+    /// they rebuild (`userWordsRevision`), and a cached decision is dropped.
+    func noteHiddenSuggestions() {
+        let generation = CXHiddenSuggestions.generation
+        guard hiddenGeneration != generation else { return }
+        if hiddenGeneration != nil {
+            userWordsRevision += 1
+            decoderCache = nil
+        }
+        hiddenGeneration = generation
+    }
     /// Words never suggested or corrected to in `language` (`OffensiveWords`).
     private(set) var offensiveWords: OffensiveWords
     /// Settings › Keyboard › Suggest swear words: swear words may be suggested and corrected
@@ -210,8 +228,10 @@ final class AutocorrectEngine {
     /// Whether `candidate` may be suggested or corrected to: not an offensive word, nor an
     /// offensive two-word expression with `previous` (slurs never, swear words only with
     /// `allowsSwearing`), unless it is your own from `UILexicon` (a Contacts name, a text
-    /// replacement), as Apple's keyboard offers those.
+    /// replacement), as Apple's keyboard offers those. A word or phrase you hid
+    /// (`CXHiddenSuggestions`) never is, whoever's it is.
     func mayOffer(_ candidate: String, after previous: String? = nil) -> Bool {
+        if CXHiddenSuggestions.contains(candidate) { return false }
         guard offensiveWords.blocks(candidate, allowSwearing: allowsSwearing, after: previous) else { return true }
         return lexiconTerms.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
             || lexiconShortcuts.values.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
@@ -261,7 +281,7 @@ final class AutocorrectEngine {
     /// capitalises the replacement's first letter ("Be right back"); one typed in lowercase or
     /// all caps ("BRB") gets the replacement as stored, and stored capitals always stay
     /// ("mip" and "MIP" both give "My iPhone").
-    private func shortcut(for token: String) -> String? {
+    func shortcut(for token: String) -> String? {
         guard let stored = lexiconShortcuts[token.lowercased()] else { return nil }
         let letters = token.filter(\.isLetter)
         let leadingCapital = token.first?.isUppercase == true && (letters.count < 2 || letters != letters.uppercased())
@@ -680,15 +700,19 @@ final class AutocorrectEngine {
             && !isDismantledRetype(beforeInput: beforeInput)
 
         partner?.beforeInput = beforeInput
-        // Autocorrect off: your text replacements only.
-        let autoFix = replaced?.replacement ?? (allowAuto && isEnabled ? cautiousReplacement(for: token) : nil)
-        var pool: [String] = autoFix.map { [$0] } ?? []
+        // Autocorrect off: your text replacements only. Autocorrection strength decides
+        // whether Space applies the fix (`strengthCorrection`); one it doesn't apply is still
+        // first in the strip, unhighlighted.
+        let correction = replaced == nil && allowAuto && isEnabled ? strengthCorrection(for: token) : nil
+        let autoFix = replaced?.replacement ?? correction.flatMap { $0.applies ? $0.fix : nil }
+        let shownFix = replaced?.replacement ?? correction?.fix
+        var pool: [String] = shownFix.map { [$0] } ?? []
 
         if let partner = workingPartner {
             // Both languages' candidates, those of the language the words before are in
             // first; spelling guesses only for a word neither knows.
-            let mine = candidates(for: token, autoFix: autoFix, guesses: !partner.knowsAsTyped(token), limit: 2, model: predictionModel, corrects: isEnabled)
-            let theirs = partner.candidates(for: token, autoFix: autoFix, guesses: !knowsAsTyped(token), limit: 2, model: partner.decoder?.model, corrects: isEnabled)
+            let mine = candidates(for: token, autoFix: shownFix, guesses: !partner.knowsAsTyped(token), limit: 2, model: predictionModel, corrects: isEnabled)
+            let theirs = partner.candidates(for: token, autoFix: shownFix, guesses: !knowsAsTyped(token), limit: 2, model: partner.decoder?.model, corrects: isEnabled)
             // A sentence in one language (`languageLean`) gets only that language's words, even
             // when it has none (TestFlight build 56: "autocomplete suggests English words in
             // Czech too"); without one, both, in turn.
@@ -700,7 +724,7 @@ final class AutocorrectEngine {
                 pool.append(item)
             }
         } else {
-            pool += candidates(for: token, autoFix: autoFix, guesses: true, limit: 2 - pool.count, model: predictionModel, corrects: isEnabled)
+            pool += candidates(for: token, autoFix: shownFix, guesses: true, limit: 2 - pool.count, model: predictionModel, corrects: isEnabled)
         }
 
         pool = withoutAddedCapitals(pool, typed: token)
@@ -843,7 +867,8 @@ final class AutocorrectEngine {
             }
         }
         for term in lexiconTerms
-        where term.count > token.count && term.lowercased().hasPrefix(lower) && seen.insert(term.lowercased()).inserted {
+        where term.count > token.count && term.lowercased().hasPrefix(lower) && !CXHiddenSuggestions.contains(term)
+            && seen.insert(term.lowercased()).inserted {
             if isName(term) && !typedCapital { names.append(term) } else { yours.append(term) }
         }
         return (common + yours + names).map { cased($0, typed: token) }
@@ -874,8 +899,14 @@ final class AutocorrectEngine {
               !learning.rejected.contains(lower),
               !learnedWords.contains(lower) else { return nil }
         guard isEnabled, hasWords, !Self.shorthandAllowlist.contains(lower) else { return nil }
-        guard let fix = cautiousReplacement(for: token) else { return nil }
-        return (token, fix)
+        guard let correction = strengthCorrection(for: token) else { return nil }
+        // Offered in the strip, not applied at this strength.
+        guard correction.applies else {
+            lastFixLanguage = nil
+            lastFixNeuralDiagnostic = nil
+            return nil
+        }
+        return (token, correction.fix)
     }
 
     /// What space puts in place of `token`, if anything. With a partner (bilingual
@@ -1304,7 +1335,8 @@ final class AutocorrectEngine {
             model: predictionModel?.language == language.rawValue ? predictionModel : nil,
             neural: neuralSnapshot(before: before, token: token),
             offensive: offensiveWords, swearing: allowsSwearing,
-            ownTerms: lexiconTerms + Array(lexiconShortcuts.values)
+            ownTerms: lexiconTerms + Array(lexiconShortcuts.values),
+            hidden: CXHiddenSuggestions.snapshot
         )
         search.decoder?.neural = neuralSnapshot(before: before, token: token)
         search.decoder?.recordsNeuralDiagnostic = recordsNeuralDiagnostic
@@ -1382,7 +1414,8 @@ final class AutocorrectEngine {
     /// end of `first`. `first` and `firstTaps` are as you typed them.
     func merge(first: String, firstTaps: [CGPoint], space: CGPoint, second: String, before: String) -> String? {
         // Adaptive touch's personal centres never join words: the centres read without it decide.
-        guard isEnabled, hasWords, let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
+        guard isEnabled, hasWords, CXCorrectionStrength.current.revisesWords,
+              let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
               decoder.model.language == language.rawValue, !first.contains("'"), !second.contains("'") else { return nil }
         for word in [first, second] {
             let lower = word.lowercased()
@@ -1407,6 +1440,15 @@ final class AutocorrectEngine {
             + (learnedWords.words + learning.dictationWords).filter { mayOffer($0) }
     }
 
+    /// Words and two-word phrases never offered in `language`: its offensive words (less the
+    /// swear words while Suggest swear words is on) and the ones you hid. The input for a
+    /// decoder's `TypingDecoder.NeverSuggest`; `ownWordsRevision` moves when it changes.
+    var neverOffered: [String] {
+        let blocked = offensiveWords.blocked(allowSwearing: allowsSwearing)
+        let hidden = CXHiddenSuggestions.snapshot
+        return hidden.isEmpty ? blocked : blocked + hidden.entries.sorted()
+    }
+
     /// The English contractions Hex corrects to or offers ("I'm", "don't", "we'll"), which
     /// Swipe typing reads as common words.
     static let englishContractions: [String] = Set(
@@ -1421,13 +1463,14 @@ final class AutocorrectEngine {
     /// words while Suggest swear words is on. Words Hex learned are left out when offensive;
     /// your `UILexicon` words never are.
     private func syncUserWords() {
+        noteHiddenSuggestions()
         guard let model = decoder?.model else { return }
         let id = ObjectIdentifier(model)
         if let built = userWordsBuilt, built.revision == userWordsRevision, built.model == id { return }
         let learned = (learnedWords.words + learning.dictationWords + Array(learning.typos.values)).filter { mayOffer($0) }
         let words = lexiconTerms + Array(lexiconShortcuts.values) + learned
         decoder?.userWords = TypingDecoder.UserWords(words, model: model)
-        decoder?.neverSuggest = TypingDecoder.NeverSuggest(offensiveWords.blocked(allowSwearing: allowsSwearing), model: model)
+        decoder?.neverSuggest = TypingDecoder.NeverSuggest(neverOffered, model: model)
         userWordsBuilt = (userWordsRevision, id)
         decoderCache = nil
     }
@@ -1468,7 +1511,7 @@ final class AutocorrectEngine {
         return checker.isWordValid(part)
     }
 
-    private func rankedGuesses(for token: String) -> [String] {
+    func rankedGuesses(for token: String) -> [String] {
         let lower = token.lowercased()
         let strippedLower = lower.replacingOccurrences(of: "'", with: "")
         let requiresApostrophe = token.contains("'")
@@ -1496,5 +1539,30 @@ final class AutocorrectEngine {
                 return (costA + Double(a.offset) * 0.08) < (costB + Double(b.offset) * 0.08)
             }
             .map(\.element)
+    }
+}
+
+extension AutocorrectEngine {
+    /// The fix for `token` at the current strength, and whether Space applies it (else the
+    /// strip offers it). Nil when there is none: then Balanced's `lastFixLanguage` stands.
+    func strengthCorrection(for token: String) -> (fix: String, applies: Bool)? {
+        let strength = CXCorrectionStrength.current
+        if let fix = cautiousReplacement(for: token) {
+            // Table-based fixes and accent restoration can bypass the dictionary filter.
+            if CXHiddenSuggestions.contains(fix), shortcut(for: token) != fix, vocabularyTerm(for: token) == nil {
+                lastFixLanguage = nil
+                lastFixNeuralDiagnostic = nil
+                return nil
+            }
+            switch strength {
+            case .balanced, .assertive: return (fix, true)
+            case .suggestOnly: return (fix, shortcut(for: token) == fix)
+            case .conservative: return (fix, isHighConfidenceFix(fix, for: token))
+            }
+        }
+        guard strength == .assertive, let fix = assertiveReplacement(for: token) else { return nil }
+        lastFixLanguage = language
+        lastFixNeuralDiagnostic = nil
+        return (fix, true)
     }
 }

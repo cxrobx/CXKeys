@@ -66,7 +66,7 @@ extension FullKeyboardEngineTests {
                 return scrollViews(in: child)
             }
         }
-        let found = scrollViews(in: view)
+        let found = scrollViews(in: try XCTUnwrap(view.emojiPanel)) + scrollViews(in: try XCTUnwrap(view.emojiResults))
         XCTAssertEqual(found.count, 3, "the grid, the suggestion row and the search results")
         for scrollView in found {
             for edge in [scrollView.topEdgeEffect, scrollView.bottomEdgeEffect, scrollView.leftEdgeEffect, scrollView.rightEdgeEffect] {

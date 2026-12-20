@@ -5,12 +5,26 @@ CXKeys is an independent iPhone keyboard fork of [Hex](https://github.com/anomal
 ## Get started
 
 1. Open CXKeys and run setup. In Settings → General → Keyboard → Keyboards → Add New Keyboard, pick CXKeys. Allow Full Access for dictation, networking, clipboard access and sharing with the app.
-2. Switch with the globe key. Choose the full keyboard in the app. The tool row appears in an empty field and between words. A correction, paste offer or dictation notice can take its place. Select text in the host app to bring back the tools for that selection.
+2. Switch with the globe key. Choose the full keyboard in the app. A grid opens the tools on narrow keyboards. Wider keyboards show individual tools and a More button if needed. When the Duo keyboard is split, tools sit above the opposite half from suggestions. Turn off **Keep tools beside suggestions** for the previous behavior.
 3. Open **Keyboard tools** in CXKeys. In **Toolbar and layout**, drag the tools to reorder them, hide individual buttons, pick key colors and adjust haptics. The Duo has separate split modes for the cover and the inner display. Thumb reach pulls the halves toward the middle. A narrow portrait cover always stays joined.
 4. In **Snippets, links and clips**, add a trigger such as `zdate` with the body `Today is {date}`. Type the trigger and a space. Other variables include `{time}`, `{datetime}`, `{date:yyyy-MM-dd}` and `{clipboard}`. Folders are available on the keyboard and search is in the app. Quicklinks can be inserted, copied or opened where iOS allows. Save clips explicitly and clear them from the same panel. Saved clips are separate from the upstream experimental clipboard recorder.
-5. Select text before using **AI** or **Translate**. Choose a command or target language, check the preview, then tap Apply. If the host changes the field or selection, reopen the tool. Configure your voice and custom commands in **Writing and translation**.
+5. Select text before using **AI** or **Translate**. Choose a command or target language, check the preview, then tap Apply. **AI → Proofread** checks short English passages offline. It offers individual fixes for repeated words, agreement, common grammar slips, capitalization and punctuation. Tap a fix to skip it. A mid-sentence selection can trigger an unwanted initial capital. If the host changes the field or selection, reopen the tool. Configure your voice and custom commands in **Writing and translation**.
 6. To find GIFs, select a query of up to 60 characters or choose a suggested topic. Tap the topic to send it to Wikimedia Commons. Tap a still preview to copy the animated file and paste it into the receiving app. Share link also offers the file page with licensing and attribution information. Results are limited to small animations.
 7. To share the library with your Mac, turn on **Mac and iCloud** on iPhone and **Settings** in the Mac app, using the same iCloud account. Reopen the iPhone app after editing clips on the keyboard. Saved clips need a separate opt-in on both devices.
+
+## Predictions and vocabulary
+
+Open **Keyboard tools → Predictions and vocabulary**. Balanced keeps the original correction behavior. Conservative automatically fixes fewer typos. Assertive tries more near misses on unknown words. Suggest only keeps fixes available to tap. Explicit shortcuts and snippets can still expand.
+
+- Hold a prediction and confirm **Never suggest**. Restore individual entries or the whole list in **Hidden suggestions**. You can still type a hidden word yourself.
+- Hold your own spelling and confirm **Add to vocabulary**, or add terms in **Shared vocabulary**. Repeated manual corrections can appear for review. Only spellings you add enter the shared list. The keyboard uses these terms for typing and swiping. Turn on **Use in dictation** to apply them to transcripts too.
+- **Personal phrases** is off by default. With **Learn how I type** enabled, it learns sequences of up to four words in ordinary text fields. For example, after typing “see you tomorrow morning” in two messages, typing “see you ” can offer “tomorrow morning”. Tap a suggestion to insert it. Secure fields, addresses, web searches and pasted text do not teach the phrase model. It stores up to 4,096 salted hashes of one-off sequences and up to 2,000 repeated patterns with words, split by language. Clearing phrase history keeps your saved vocabulary, snippets and hidden entries. Deleting learned data in Typing insights also clears phrase history. Hidden suggestions and learned phrases are excluded from CXKeys iCloud sync.
+
+### How we check typing changes
+
+Run `AutocorrectBenchmarkTests` on the same simulator runtime before and after a change. The seeded test checks the word committed on Space, the top three choices, clean inputs (including URLs and email fields), and typing the same word again after undo. It times the simulated Space tap. The build 3 baseline and build 4 development run with Balanced selected and phrase learning off both scored 1,036/1,050 on the first choice and 1,040/1,050 in the top three. Both kept all 1,050 clean inputs and passed 80/80 retype cases. These simulator numbers do not measure personal phrase recall or physical-device latency.
+
+`CXPhraseTests` replays typed messages with isolated storage. `CXLayoutPreferencesTests` mounts the keyboard at 390, 466, 669 and 951 points and checks which controls receive taps. The UI suite uses fixture text to test the tools, proofreader and settings. To include the optional neural tests, export `TEST_RUNNER_HEX_TYPING_LM_DIR` pointing at a folder with the compiled HexTypingLM model and tokenizer before running the HEXMobile test scheme.
 
 ## Parakeet Ultra
 

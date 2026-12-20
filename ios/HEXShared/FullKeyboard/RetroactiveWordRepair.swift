@@ -415,7 +415,7 @@ extension FullKeyboardEngine {
         committed: String = ""
     ) -> (rawBefore: String, oldRawSpan: String, charBeforeSpan: Character?)? {
         // 1. Strict prose field & keyboard trait gate (excludes URL, email, Safari webSearch, private/code).
-        guard field == .text,
+        guard CXCorrectionStrength.current.revisesWords, field == .text,
               target.isSecureTextEntry != true,
               target.autocorrectionType != .no,
               ending.isEmpty || ending == " " || (ending.count == 1 && SmartPunctuation.clauseClosing.contains(ending.first!)) else {
@@ -527,14 +527,15 @@ extension FullKeyboardEngine {
         if ending == " ", let pronoun = autocorrect.shiftedPronounRepair(
             finished.text, next: nextWord, taps: finished.taps,
             keys: autocorrect.decoderBaselineKeys ?? autocorrect.decoderKeys
-        ) {
+        ), !CXHiddenSuggestions.contains(pronoun) {
             autocorrect.lastRevisionLanguage = .english
             return (finished.text, pronoun, verified.rawBefore, verified.oldRawSpan, verified.charBeforeSpan)
         }
         if let contextFixed = autocorrect.revision(
             of: finished.text, before: beforeFirstWord, next: nextWord,
             field: field, autocorrectionType: target.autocorrectionType
-        ), contextFixed != finished.text, !retroactiveRepair.isSuppressed(wrong: finished.text, right: contextFixed) {
+        ), contextFixed != finished.text, !CXHiddenSuggestions.contains(contextFixed),
+           !retroactiveRepair.isSuppressed(wrong: finished.text, right: contextFixed) {
             return (finished.text, contextFixed, verified.rawBefore, verified.oldRawSpan, verified.charBeforeSpan)
         }
 

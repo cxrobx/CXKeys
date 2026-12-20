@@ -67,6 +67,7 @@ nonisolated enum CXKeyboardSplitMode: String, CaseIterable, Sendable, Identifiab
 struct CXLayoutPreferences {
     enum Key {
         static let toolbarEnabled = "cxlayout.toolbarEnabled"
+        static let toolbarPersistent = "cxlayout.toolbarPersistent"
         static let toolbarOrder = "cxlayout.toolbarOrder"
         static let toolbarHidden = "cxlayout.toolbarHidden"
         static let hapticIntensity = "cxlayout.hapticIntensity"
@@ -87,10 +88,19 @@ struct CXLayoutPreferences {
 
     // MARK: Toolbar
 
-    /// The toolbar shows in the strip while there's nothing to suggest. On by default.
+    /// The toolbar shows at all (`toolbarPersistent` says where). On by default.
     var toolbarEnabled: Bool {
         get { defaults?.object(forKey: Key.toolbarEnabled) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Key.toolbarEnabled) }
+    }
+
+    /// The tools stay beside the suggestions while you type (`CXToolbarPlacement`): a Tools
+    /// button on a phone-width strip, as many as fit on the Duo's wider ones, and on its split
+    /// keyboard the band over the other half. Off is the classic toolbar, shown in the strip's
+    /// place only while there's nothing to suggest. On by default.
+    var toolbarPersistent: Bool {
+        get { defaults?.object(forKey: Key.toolbarPersistent) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.toolbarPersistent) }
     }
 
     /// Every action in the order chosen: saved ones first (unknown IDs dropped, duplicates

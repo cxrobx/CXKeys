@@ -56,6 +56,11 @@ struct TypingJournalSettings {
         }
     }
 
+    @MainActor
+    func eraseLearnedPhrases() {
+        CXPhrasePreferences(defaults: defaults).clear()
+    }
+
     /// When Delete what Hex learned last ran, so another process drops what it still holds.
     var erasedAt: TimeInterval {
         get { defaults?.double(forKey: Key.erasedAt) ?? 0 }
@@ -249,6 +254,7 @@ final class TypingJournal {
         settings.editedAt = 0
         settings.disabledDictationFixes = []
         settings.eraseLearnedWords()
+        settings.eraseLearnedPhrases()
         shared?.refreshFromDisk(force: true)
         if let url = directory?.appendingPathComponent(fileName) {
             writeQueue.sync {

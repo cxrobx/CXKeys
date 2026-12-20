@@ -22,6 +22,8 @@ struct CXLayoutSettings: View {
     private var toolbarSection: some View {
         Section {
             Toggle("Show toolbar", isOn: $model.toolbarEnabled)
+            Toggle("Keep tools beside suggestions", isOn: $model.toolbarPersistent)
+                .disabled(!model.toolbarEnabled)
             ForEach(model.order) { action in
                 HStack(spacing: 12) {
                     Image(systemName: action.symbol)
@@ -41,7 +43,11 @@ struct CXLayoutSettings: View {
         } header: {
             Text("Toolbar")
         } footer: {
-            Text("The toolbar takes the suggestion bar's place while you're not typing a word. Drag to reorder; switch a tool off to hide it.")
+            if model.toolbarPersistent {
+                Text("Tools stay beside the suggestions while you type: a Tools button on narrow screens, the first tools and More where there's room, and on the iPhone Duo's split keyboard the space over the other half. Drag to reorder; the first tools show first. Switch a tool off to hide it.")
+            } else {
+                Text("The toolbar takes the suggestion bar's place while you're not typing a word. Drag to reorder; switch a tool off to hide it.")
+            }
         }
     }
 
@@ -112,6 +118,7 @@ final class CXLayoutSettingsModel {
     private let keyboard: FullKeyboardSettings
 
     var toolbarEnabled: Bool { didSet { prefs.toolbarEnabled = toolbarEnabled } }
+    var toolbarPersistent: Bool { didSet { prefs.toolbarPersistent = toolbarPersistent } }
     private(set) var order: [CXToolbarAction]
     private(set) var hidden: Set<CXToolbarAction>
     var theme: KeyboardTheme {
@@ -136,6 +143,7 @@ final class CXLayoutSettingsModel {
         self.prefs = prefs
         self.keyboard = keyboard
         toolbarEnabled = prefs.toolbarEnabled
+        toolbarPersistent = prefs.toolbarPersistent
         order = prefs.toolbarOrder
         hidden = prefs.hiddenActions
         theme = keyboard.effectiveKeyboardTheme

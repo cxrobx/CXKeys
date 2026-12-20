@@ -105,6 +105,22 @@ final class KeyboardStripView: UIView {
     /// Where the bar's middle slot centres, from this view's leading edge: the keyboard's middle,
     /// not this view's, which leaves out the Hex key. Undo dictation, Paste and Next keyboard centre on it.
     var barMidX: CGFloat? { didSet { if barMidX != oldValue { setNeedsLayout() } } }
+    /// The end the persistent toolbar takes (`CXToolbarPlacement.stripReserve`): only `left`
+    /// and `right` count. Status, the chips and the clipboard history button stay inside what
+    /// is left; the keyboard squeezes `slotFrames` and moves `barMidX` and `barTouchFrame` itself.
+    var contentInsets: UIEdgeInsets = .zero {
+        didSet {
+            guard contentInsets != oldValue else { return }
+            setNeedsLayout()
+            updateDividers(animated: false)
+        }
+    }
+    /// This view's bounds less `contentInsets`.
+    var contentBounds: CGRect {
+        let minX = min(bounds.width, max(0, contentInsets.left))
+        let maxX = max(minX, bounds.width - max(0, contentInsets.right))
+        return CGRect(x: minX, y: 0, width: maxX - minX, height: bounds.height)
+    }
     /// Where the Full Access hint's two lines may run, in this view's coordinates
     /// (`KeyboardLayout.stripHintBand`): the strip, and on a split keyboard the whole band above
     /// the keys, so both lines read whole. Its Open Hex chip keeps the strip's end.
@@ -213,6 +229,7 @@ final class KeyboardStripView: UIView {
 
         for (index, button) in slotButtons.enumerated() {
             button.tag = index
+            button.onHold = { [weak self] suggestion in self?.onHoldSuggestion?(suggestion) }
             button.addTarget(self, action: #selector(handleSlotTap(_:)), for: .touchUpInside)
             button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(handleSlotHold(_:))))
             addSubview(button)
@@ -470,13 +487,14 @@ final class KeyboardStripView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let midY = contentCenterY
-        place(statusLabel, CGRect(x: 16, y: max(0, midY - 12), width: max(0, bounds.width - 32), height: 24))
+        let content = contentBounds
+        place(statusLabel, CGRect(x: content.minX + 16, y: max(0, midY - 12), width: max(0, content.width - 32), height: 24))
         let chipH = min(34, max(18, min(bounds.height - 2 * pillInset, chipHeight ?? .infinity)))
         // On the keyboard's middle, as Paste and Next keyboard, kept inside the strip.
-        let midX = barMidX ?? bounds.width / 2
-        let chipSize = undoChip.sizeThatFits(CGSize(width: bounds.width, height: chipH))
+        let midX = barMidX ?? content.midX
+        let chipSize = undoChip.sizeThatFits(CGSize(width: content.width, height: chipH))
         place(undoChip, CGRect(
-            x: max(0, min(bounds.width - chipSize.width, midX - chipSize.width / 2)),
+            x: max(content.minX, min(content.maxX - chipSize.width, midX - chipSize.width / 2)),
             y: max(0, midY - chipH / 2),
             width: chipSize.width,
             height: chipH
@@ -493,13 +511,13 @@ final class KeyboardStripView: UIView {
         let historyH = min(28, chipH)
         let historyW: CGFloat = 34
         let historyInset: CGFloat = 6
-        let historyX = hexOnLeading ? max(0, bounds.width - historyInset - historyW) : historyInset
+        let historyX = hexOnLeading ? max(content.minX, content.maxX - historyInset - historyW) : content.minX + historyInset
         let historyFrame = CGRect(x: historyX, y: max(0, midY - historyH / 2), width: historyW, height: historyH)
         place(clipboardHistoryButton, historyFrame)
 
         let total = pair ? pasteW + gap + nextSize.width : (pasteShown ? pasteW : nextSize.width)
-        let minChipX: CGFloat = historyShown && !hexOnLeading ? historyFrame.maxX + 6 : 0
-        let maxChipX: CGFloat = historyShown && hexOnLeading ? historyFrame.minX - 6 : bounds.width
+        let minChipX: CGFloat = historyShown && !hexOnLeading ? historyFrame.maxX + 6 : content.minX
+        let maxChipX: CGFloat = historyShown && hexOnLeading ? historyFrame.minX - 6 : content.maxX
         // On the keyboard's middle, as the middle slot's word, kept inside the strip.
         let startX = max(minChipX, min(max(minChipX, maxChipX - total), midX - total / 2))
         place(pasteControl, CGRect(x: startX, y: chipY, width: pasteW, height: chipH))
@@ -526,7 +544,7 @@ final class KeyboardStripView: UIView {
         // The hint's two lines and chip centre on the words' line, as everything in the strip.
         let hintHalf = min(midY, bounds.height - midY)
         let hintY = midY - hintHalf
-        let noticeFrame = CGRect(x: 12, y: hintY, width: max(0, bounds.width - 24), height: 2 * hintHalf)
+        let noticeFrame = CGRect(x: content.minX + 12, y: hintY, width: max(0, content.width - 24), height: 2 * hintHalf)
         // The hint's words run across its band, the whole keyboard's on a split one, its chip
         // still at this strip's end.
         let band = hintBand ?? CGRect(origin: .zero, size: bounds.size)
@@ -727,7 +745,18 @@ final class KeyboardStripView: UIView {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: revertArrowSize, weight: .medium)
         )?.withRenderingMode(.alwaysTemplate)
 
+        var onHold: ((KeyboardSuggestion) -> Void)?
         private var suggestion: KeyboardSuggestion?
+        private lazy var saveAction = holdAction(named: String(localized: "Add to vocabulary"))
+        private lazy var hideAction = holdAction(named: String(localized: "Never suggest"))
+
+        private func holdAction(named name: String) -> UIAccessibilityCustomAction {
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                guard let self, let suggestion, let onHold else { return false }
+                onHold(suggestion)
+                return true
+            }
+        }
         private var palette = FullKeyboardPalette(isDark: false)
         private let pillView = UIView()
         private let label = UILabel()
@@ -770,6 +799,11 @@ final class KeyboardStripView: UIView {
             isAccessibilityElement = suggestion != nil
             isUserInteractionEnabled = suggestion != nil
             accessibilityLabel = suggestion?.displayText
+            switch suggestion?.kind {
+            case .keepLiteral: accessibilityCustomActions = [saveAction]
+            case .primary, .secondary, .nextWord, .swiped: accessibilityCustomActions = [hideAction]
+            case .revert, .emoji, nil: accessibilityCustomActions = nil
+            }
             accessibilityHint = suggestion?.kind == .revert ? String(localized: "Undoes the autocorrection") : nil
             label.text = suggestion?.displayText
             label.isHidden = suggestion == nil

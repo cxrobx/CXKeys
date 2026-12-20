@@ -97,6 +97,11 @@ final class FullKeyboardEngine {
     private var accentOpenCell: Int?
     private(set) var suggestions: [KeyboardSuggestion] = []
     private var stripState = SuggestionStripState()
+    /// Phrase predictions (`FullKeyboardEngine+Phrases`): what they learned, the words that may
+    /// teach them, and the phrases the strip offers now.
+    lazy var phraseStore = CXPhraseStore()
+    var phraseTracker = CXPhraseTracker()
+    var offeredPhrases: [String] = []
 
     let suggestionWorker: SuggestionWorker
     private let continuationWorker: SuggestionWorker
@@ -338,6 +343,7 @@ final class FullKeyboardEngine {
         swipeRetries.forget()
         finishedWord = nil
         stagedOwnWord = nil
+        phraseTracker.reset()
         LearnedWordsStore.beginSession()
         retroactiveRepair.resetForField()
         autocorrect.forgetCorrection()
@@ -366,6 +372,7 @@ final class FullKeyboardEngine {
             if layout.language.isFrench, layout.key(.character(FrenchTyping.key)) != nil { onChange?() }
             return
         }
+        phraseHostChanged()
         forgetTypingContext()
         lastSpaceAt = nil
         suggestionSpaceBefore = nil
@@ -388,6 +395,7 @@ final class FullKeyboardEngine {
     /// dictation, an undo): the host's report is the truth again, and no swipe's pending
     /// space belongs to the old text.
     func forgetTextAroundKeys() {
+        phraseTracker.reset()
         forgetTypingContext()
         finishedWord = nil
         stagedOwnWord = nil
@@ -487,13 +495,15 @@ final class FullKeyboardEngine {
 
     private func finishSuggestions(before: String?, field: KeyboardFieldKind, type: UITextAutocorrectionType?, capitalizes: Bool) {
         stripState.recordFresh(before: before, layoutRevision: layoutRevision, language: autocorrect.language)
-        publishSuggestions(displayed(offeringRevert(autocorrect.suggestions(
+        let words = autocorrect.suggestions(
             beforeInput: before, field: field, autocorrectionType: type,
             predictionModel: letterOdds, capitalizesNext: capitalizes
-        ))))
+        )
+        publishSuggestions(displayed(offeringRevert(withPhrases(words, before: before, capitalizes: capitalizes))))
     }
 
     private func publishSuggestions(_ next: [KeyboardSuggestion]) {
+        let next = withoutHiddenSuggestions(next)
         guard next != suggestions else { return }
         suggestions = next
         typingLog?.suggestionsChanged(next)
@@ -538,6 +548,9 @@ final class FullKeyboardEngine {
         // replacement's shortcut, which may hold digits or punctuation ("ad2").
         let before = textBefore
         let replacing = autocorrect.textReplacement(before: before)?.typed ?? AutocorrectEngine.currentToken(in: before)
+        // A phrase of several words is no spelling of the word it replaces: nothing about that
+        // word is learned from it; its words teach phrase predictions as they go in.
+        let phrase = isPhrasePick(suggestion)
         if let log = typingLog {
             let token = replacing ?? ""
             log.edit("suggestion", [
@@ -548,7 +561,9 @@ final class FullKeyboardEngine {
                 TypingLogField("candidates", TypingLogger.candidates(suggestions)),
             ])
         }
-        if let journal = learning {
+        if let journal = learning, phrase {
+            journal.didFinish(word: nil, language: autocorrect.language.rawValue)
+        } else if let journal = learning {
             let token = replacing
             if let token, !token.isEmpty, token != suggestion.replacement {
                 journal.record(.picked, typed: token, final: suggestion.replacement, language: autocorrect.language.rawValue)
@@ -562,7 +577,14 @@ final class FullKeyboardEngine {
                 }
             }
         }
-        if let token = replacing {
+        if let token = replacing, phrase {
+            rememberShadowDelete(before: before, count: token.count)
+            withOwnEdit {
+                for _ in 0..<token.count {
+                    target.deleteBackward()
+                }
+            }
+        } else if let token = replacing {
             adaptiveLearning?.picked(
                 token: token, replacement: suggestion.replacement,
                 overCorrection: suggestion.kind == .keepLiteral && suggestions.contains(where: \.willAutoReplace),
@@ -578,6 +600,7 @@ final class FullKeyboardEngine {
                 autocorrect.suppressAndKeep(token)
             }
         }
+        if phrase { phraseTracker.pendingWords = suggestion.replacement.split(separator: " ").count }
         insertPicked(suggestion.replacement)
     }
 
@@ -868,6 +891,7 @@ final class FullKeyboardEngine {
     /// by the old cursor no longer holds. No haptic per character, as on Apple's.
     func trackpadMovedCursor(by offset: Int) {
         commitHangulComposition()
+        phraseTracker.reset()
         forgetTypingContext()
         tokenTaps.removeAll()
         finishedWord = nil
@@ -1387,6 +1411,7 @@ final class FullKeyboardEngine {
     /// `source` names the edit in typing logs; nil when the caller writes its own line.
     func insert(_ text: String, source: String?, at point: CGPoint? = nil) {
         commitHangulComposition()
+        notePhraseLocalStarts(text, before: typingContext, source: source)
         retroactiveRepair.clearTransient()
         swipedWord = nil
         // Anything but the next word's letters ends the chance to revise the word before.

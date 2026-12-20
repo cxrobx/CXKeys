@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// The keyboard's writing pane (~240 pt). The parent supplies the dismiss chrome and the
-/// selected (or whole) input text; this pane picks a command, previews the result, and hands
+/// selected text; this pane picks a command, previews the result, and hands
 /// the accepted text to `apply`. With `translate`, it translates instead of rewriting.
+/// "Proofread" runs `CXProofreader` on the device, with no model or endpoint: it lists each
+/// proposed fix with its reason, the user can skip any, and nothing changes until Apply.
 /// Nothing here logs the text.
 struct CXWritingPane: View {
     let text: String
@@ -16,13 +18,18 @@ struct CXWritingPane: View {
     @State private var phase: Phase = .idle
     @State private var job: Task<Void, Never>?
     @State private var applied = 0
+    /// Proofread fixes the user turned off (by issue id).
+    @State private var skipped: Set<Int> = []
 
     private enum Phase: Equatable {
         case idle
         case working
         case result(String)
+        case proofread(CXProofreadResult)
         case failed(String)
     }
+
+    static let proofreadID = "offline.proofread"
 
     init(text: String, translate: Bool, fullAccess: Bool, apply: @escaping (String) -> Void) {
         self.text = text
@@ -52,6 +59,7 @@ struct CXWritingPane: View {
     private var commandRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                proofreadChip
                 ForEach(commands) { command in
                     Button { run(command) } label: {
                         Text(command.name)
@@ -69,6 +77,28 @@ struct CXWritingPane: View {
             }
         }
         .frame(height: 34)
+    }
+
+    private var proofreadChip: some View {
+        let selected = selectedID == Self.proofreadID
+        return Button(action: runProofread) {
+            HStack(spacing: 5) {
+                Image(systemName: "text.badge.checkmark").accessibilityHidden(true)
+                Text("Proofread").font(.subheadline.weight(.medium))
+                Text("Offline").font(.caption2.weight(.semibold))
+                    .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(chipBackground(selected: selected), in: Capsule())
+            .foregroundStyle(selected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .disabled(phase == .working)
+        .accessibilityLabel("Proofread offline")
+        .accessibilityHint("Checks spelling slips, grammar and punctuation on this iPhone. Nothing is sent anywhere.")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var languageRow: some View {
@@ -113,6 +143,8 @@ struct CXWritingPane: View {
                     }
                 case .result(let output):
                     Text(output).foregroundStyle(.primary)
+                case .proofread(let result):
+                    proofreadList(result)
                 case .failed(let message):
                     Label(message, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
@@ -124,14 +156,70 @@ struct CXWritingPane: View {
         }
         .frame(maxHeight: .infinity)
         .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityPreview)
+        .modifier(CombinedAccessibility(enabled: !isProofread, label: accessibilityPreview))
+    }
+
+    @ViewBuilder
+    private func proofreadList(_ result: CXProofreadResult) -> some View {
+        if result.isClean {
+            Label("No issues found. Checked on this iPhone, offline.", systemImage: "checkmark.seal")
+                .foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(result.issues.count == 1 ? "1 suggestion, checked offline. Tap one to skip it."
+                                              : "\(result.issues.count) suggestions, checked offline. Tap one to skip it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(result.issues) { issue in
+                    proofreadRow(issue, in: result.original)
+                }
+                Divider()
+                Text("Result").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(proofreadOutput(result)).foregroundStyle(.primary)
+            }
+        }
+    }
+
+    private func proofreadRow(_ issue: CXProofreadIssue, in original: String) -> some View {
+        let on = !skipped.contains(issue.id)
+        let shown = CXProofreader.context(of: issue, in: original)
+        return Button {
+            if on { skipped.insert(issue.id) } else { skipped.remove(issue.id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(shown.before).strikethrough(on).foregroundStyle(.secondary)
+                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(shown.after).fontWeight(.semibold).foregroundStyle(on ? Color.primary : Color.secondary)
+                    }
+                    .lineLimit(2)
+                    Text(issue.explanation).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("cx.proofread.issue.\(issue.id)")
+        .accessibilityLabel("Change \(shown.before) to \(shown.after). \(issue.explanation)")
+        .accessibilityValue(on ? "Will apply" : "Skipped")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityHint(on ? "Double-tap to skip this change." : "Double-tap to include this change.")
+    }
+
+    private func proofreadOutput(_ result: CXProofreadResult) -> String {
+        CXProofreader.apply(result.issues.filter { !skipped.contains($0.id) }, to: result.original)
     }
 
     private var actionRow: some View {
         HStack(spacing: 8) {
             Button {
-                if translate { runTranslate() } else if let command = commands.first(where: { $0.id == selectedID }) { run(command) }
+                if translate { runTranslate() } else if selectedID == Self.proofreadID { runProofread() } else if let command = commands.first(where: { $0.id == selectedID }) { run(command) }
             } label: {
                 Label("Retry", systemImage: "arrow.clockwise")
             }
@@ -141,9 +229,15 @@ struct CXWritingPane: View {
             Spacer(minLength: 0)
 
             Button {
-                if case .result(let output) = phase {
+                switch phase {
+                case .result(let output):
                     apply(output)
                     applied += 1
+                case .proofread(let result):
+                    apply(proofreadOutput(result))
+                    applied += 1
+                default:
+                    break
                 }
             } label: {
                 Label("Apply", systemImage: "checkmark")
@@ -158,7 +252,16 @@ struct CXWritingPane: View {
     // MARK: State
 
     private var hasResult: Bool {
-        if case .result = phase { return true }
+        switch phase {
+        case .result: return true
+        // Nothing to apply when the text is clean or every fix is skipped.
+        case .proofread(let result): return result.issues.contains { !skipped.contains($0.id) }
+        default: return false
+        }
+    }
+
+    private var isProofread: Bool {
+        if case .proofread = phase { return true }
         return false
     }
 
@@ -173,6 +276,7 @@ struct CXWritingPane: View {
         case .idle: text.isEmpty ? "No text selected" : "Original text: \(text)"
         case .working: translate ? "Translating" : "Writing"
         case .result(let output): "Preview: \(output)"
+        case .proofread(let result): result.isClean ? "No issues found" : "Proofread suggestions"
         case .failed(let message): message
         }
     }
@@ -195,6 +299,22 @@ struct CXWritingPane: View {
                 text: text, config: CXWritingStore().provider, fullAccess: fullAccess
             )
         }
+    }
+
+    /// Local and synchronous: no engine, endpoint or Full Access needed.
+    private func runProofread() {
+        job?.cancel()
+        selectedID = Self.proofreadID
+        skipped = []
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            phase = .failed(CXWritingError.emptyText.message)
+            return
+        }
+        guard text.utf16.count <= 4_000 else {
+            phase = .failed("Select a shorter passage to proofread, up to 4,000 characters.")
+            return
+        }
+        phase = .proofread(CXProofreader.check(text))
     }
 
     private func runTranslate() {
@@ -234,6 +354,21 @@ struct CXWritingPane: View {
 
     static func name(_ code: String) -> String {
         Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+}
+
+/// Combines the preview into one VoiceOver element, except for proofread suggestions, whose
+/// rows each need to stay tappable.
+private struct CombinedAccessibility: ViewModifier {
+    let enabled: Bool
+    let label: String
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityElement(children: .combine).accessibilityLabel(label)
+        } else {
+            content.accessibilityElement(children: .contain)
+        }
     }
 }
 

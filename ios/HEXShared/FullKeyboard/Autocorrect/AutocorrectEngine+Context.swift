@@ -234,7 +234,9 @@ extension AutocorrectEngine {
     /// see" becomes "we'll see", as Apple's keyboard decides at the next word. `before` is
     /// the text up to the end of `word`. Nil to leave it.
     func revision(of word: String, before: String, next: String, field: KeyboardFieldKind, autocorrectionType: UITextAutocorrectionType?) -> String? {
-        guard field.takesWords, autocorrectionType != .no, hasWords, word.count >= 2 else { return nil }
+        // Suggest only (`CXCorrectionStrength`) never changes a word you finished.
+        guard field.takesWords, autocorrectionType != .no, hasWords, word.count >= 2,
+              CXCorrectionStrength.current.revisesWords else { return nil }
         let isAllCaps = word == word.uppercased() && word != word.lowercased() && !word.hasPrefix("I'")
         guard !isAllCaps, let nextWord = next.split(separator: " ").first.map(String.init) else { return nil }
         let previous = Self.previousWord(before, token: word)

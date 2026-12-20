@@ -71,9 +71,8 @@ final class FullKeyboardView: UIView {
     var stripWasHiddenBeforeSelection = false
     var selectionTookStrip = false
 
-    /// A word you typed whose slot you held: the strip offers Add to vocabulary until the text
-    /// changes (`FullKeyboardView+Vocabulary`).
-    var vocabularyOffer: String?
+    /// Holding a word asks for confirmation in the strip until the next edit or field change.
+    var vocabularyOffer: CXSuggestionOffer?
     private var undoHideWork: DispatchWorkItem?
     /// The Hex key was tapped without Full Access: the strip says what dictation needs.
     var showsFullAccessHint = false
@@ -94,11 +93,19 @@ final class FullKeyboardView: UIView {
     private var keyTicks = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(.light))
     /// Settings › Layout › Haptic intensity (0...1); nil keeps Strength's own intensity.
     var hapticIntensityOverride: CGFloat?
-    /// Settings › Layout › Toolbar: shown in the strip's place while the strip is idle.
+    /// Settings › Layout › Toolbar: beside the suggestions, or in their place while the strip
+    /// is idle (classic), as `CXToolbarPlacement` puts it.
     let cxToolbar = CXLayoutToolbarView()
-    /// Whether the strip has nothing of its own to show, so the toolbar may take its place.
+    /// Whether the strip has nothing of its own to show, so the classic toolbar may take its place.
     var stripIsIdle = false
+    /// Whether the strip shows something the tools must not sit beside (a notice, the Full
+    /// Access hint, a sensitive field).
+    var stripBlocksTools = false
     var cxToolbarEnabled = true
+    /// Settings › Layout › Keep tools beside suggestions.
+    var cxToolbarPersistent = true { didSet { if cxToolbarPersistent != oldValue { setNeedsLayout() } } }
+    /// The toolbar's placement and tray, see `FullKeyboardView+CXLayout`.
+    var cxToolbarState = CXToolbarState()
     /// A toolbar button other than Dictate (`CXToolbarAction.rawValue`), for the host.
     var onToolbarAction: ((String) -> Void)?
     /// After the space key typed its space, for the host's snippet expansion.
@@ -219,6 +226,12 @@ final class FullKeyboardView: UIView {
         // Above the key plane, which spans the strip too, so the toolbar's buttons get the taps.
         cxToolbar.isHidden = true
         cxToolbar.onAction = { [weak self] action in self?.toolbarTapped(action) }
+        cxToolbar.onOpenTray = { [weak self] in self?.setToolsTrayOpen(true) }
+        cxToolbar.onCloseTray = { [weak self] in self?.setToolsTrayOpen(false) }
+        cxToolbar.yieldsTouch = { [weak self] point in
+            guard let self else { return false }
+            return self.plane.point(inside: self.cxToolbar.convert(point, to: self.plane), with: nil)
+        }
         addSubview(cxToolbar)
         addSubview(hexKey)
         addSubview(globeButton)
@@ -253,8 +266,8 @@ final class FullKeyboardView: UIView {
                 self.openPasteSettingsFromHint()
                 return
             }
-            if let word = self.vocabularyOffer {
-                self.addToVocabulary(word)
+            if let offer = self.vocabularyOffer {
+                self.applySuggestionOffer(offer)
                 return
             }
             if self.stoppedNotice != nil {
@@ -319,6 +332,7 @@ final class FullKeyboardView: UIView {
             }
             self.hideUndo()
             self.vocabularyOffer = nil
+            self.closeToolsTray()
             self.hideFullAccessHint()
             self.hideAllowPasteHint()
             self.hideModelNotice()
@@ -656,7 +670,10 @@ final class FullKeyboardView: UIView {
 
     /// The keyboard came on screen for a (possibly new) field.
     func prepareForField() {
+        CXCorrectionStore.reload()
+        vocabularyOffer = nil
         stripView.appearing = true
+        closeToolsTray()
         closeEmojiPanel()
         closeClipboardPanel()
         refreshLanguageSignals()
@@ -688,6 +705,9 @@ final class FullKeyboardView: UIView {
     /// Releases transient popups and idle Metal panels when the keyboard hides while keeping the
     /// core key plane and lexicon warm for instant re-appearance.
     func keyboardDidDisappear() {
+        vocabularyOffer = nil
+        engine.phraseTracker.reset()
+        closeToolsTray()
         closeEmojiPanel()
         closeClipboardPanel()
         clipboardReader.stopObserving()
@@ -762,7 +782,7 @@ final class FullKeyboardView: UIView {
         accentCallout.frame = content
         stripView.frame = layout.stripFrame.offsetBy(dx: 0, dy: lift)
         selectionStrip.frame = stripView.frame
-        stripView.slotFrames = layout.stripSlotFrames.map { $0.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY) }
+        cxToolbarState.baseSlots = layout.stripSlotFrames.map { $0.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY) }
         stripView.pillInset = layout.metrics.stripInset
         stripView.textCenterY = layout.metrics.stripTextCenter
         stripView.chipHeight = layout.metrics.stripChipHeight
@@ -770,7 +790,7 @@ final class FullKeyboardView: UIView {
         stripView.dividerBesideHex = layout.metrics.appleBar && layout.key(.hex).map { $0.row < 0 } == true
         stripView.hexOnLeading = layout.hexOnLeading
         stripView.hintBand = layout.stripHintBand.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY)
-        stripView.barMidX = layout.stripBarFrame.midX - layout.stripFrame.minX
+        cxToolbarState.baseMidX = layout.stripBarFrame.midX - layout.stripFrame.minX
         // The bar from the keyboard's top to the strip's bottom, stopping before the Hex cell's buffer.
         var bar = CGRect(x: layout.stripBarFrame.minX, y: 0, width: layout.stripBarFrame.width, height: layout.stripBarFrame.maxY)
         if let hex = layout.key(.hex), hex.row < 0 {
@@ -780,12 +800,9 @@ final class FullKeyboardView: UIView {
                 ? CGRect(x: leadingEnd, y: bar.minY, width: bar.maxX - leadingEnd, height: bar.height)
                 : CGRect(x: bar.minX, y: bar.minY, width: trailingEnd - bar.minX, height: bar.height)
         }
-        stripView.barTouchFrame = bar.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY)
-        // Clear of the top row's touch band under the strip.
-        var toolbarFrame = bar.offsetBy(dx: 0, dy: lift).intersection(stripView.frame)
-        toolbarFrame.size.height = max(0, toolbarFrame.height - KeyboardLayout.stripTouchBand)
-        cxToolbar.frame = toolbarFrame
-        refreshToolbar()
+        cxToolbarState.baseTouch = bar.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY)
+        // Places the toolbar and gives the strip its slots, middle and touch frame.
+        layoutToolbar(layout: layout, bar: bar, lift: lift)
 
         hexKey.cornerRadius = layout.metrics.cornerRadius
         if let hex = layout.key(.hex) {
@@ -836,6 +853,7 @@ final class FullKeyboardView: UIView {
         didApplyPalette = true
         palette = next
         stripView.palette = next
+        cxToolbar.ink = next.stripPillText
         selectionStrip.palette = next
         plane.palette = next
         callout.palette = next
@@ -976,6 +994,8 @@ final class FullKeyboardView: UIView {
         stripIsIdle = !isSensitiveClipboardField && (selectingText || (betweenWords && lastDictation == nil && clipboardOffer == nil))
             && status == nil && !(showsFullAccessHint && !model.hasFullAccess)
             && (dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice ?? modelNotice) == nil
+        stripBlocksTools = isSensitiveClipboardField || (showsFullAccessHint && !model.hasFullAccess)
+            || (dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice ?? modelNotice) != nil
         refreshToolbar()
     }
 
@@ -998,6 +1018,11 @@ final class FullKeyboardView: UIView {
     /// The notice's ✕ puts away the notice that shows.
     func dismissStripNotice() {
         if dictationBlockNotice != nil { return model.dismissDictationBlock() }
+        if allowPasteNotice == nil, vocabularyOffer != nil {
+            vocabularyOffer = nil
+            refreshStrip()
+            return
+        }
         if (allowPasteNotice ?? vocabularyNotice ?? stoppedNotice) == nil, translationNotice != nil {
             model.onDismissTranslationNote?()
             return

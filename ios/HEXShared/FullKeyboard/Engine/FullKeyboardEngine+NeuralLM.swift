@@ -153,7 +153,7 @@ extension FullKeyboardEngine {
     func stageNeuralRepair(of finished: FinishedWord, next: String, ending: String) {
         neuralTyping.staged = nil
         // The first word of a text or a line stays with the typing model, as it does going forward.
-        guard autocorrect.typingLM != nil, autocorrect.typingLMReadsField, finished.text.count >= 2,
+        guard CXCorrectionStrength.current.revisesWords, autocorrect.typingLM != nil, autocorrect.typingLMReadsField, finished.text.count >= 2,
               !TypingLMContext.key(String(finished.before.dropLast(finished.text.count + 1))).isEmpty,
               let model = autocorrect.decoder?.model ?? autocorrect.contextModel,
               model.language == autocorrect.language.rawValue else { return }
@@ -242,7 +242,7 @@ extension FullKeyboardEngine {
         let finished = request.finished
         let word = request.word, ending = request.ending
         let before = finished.before + word
-        guard autocorrect.typingLMReadsField, typingContext == before + ending,
+        guard !CXHiddenSuggestions.contains(replacement), autocorrect.typingLMReadsField, typingContext == before + ending,
               !retroactiveRepair.isSuppressed(wrong: finished.text, right: replacement),
               let verified = canRewriteFinishedWord(finished, plainToken: word, ending: ending, before: before, committed: ending),
               let raw = target.documentContextBeforeInput else { return }

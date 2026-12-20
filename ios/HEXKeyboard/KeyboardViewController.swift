@@ -269,6 +269,7 @@ final class KeyboardViewController: UIInputViewController {
         isRetired = false
         if dictationEdits.isTracking { dictationEdits.finish(editContext) }
         TypingJournal.sharedIfEnabled()?.flush()
+        fullKeyboard?.engine.phraseStore.flush()
         AdaptiveTouch.current?.save()
         isShown = false
         Self.onScreen.disappeared(keyboardID)

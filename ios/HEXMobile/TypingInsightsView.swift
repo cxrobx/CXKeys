@@ -77,16 +77,18 @@ struct TypingInsightsView: View {
             Button(role: .destructive) {
                 confirmingDelete = true
             } label: {
-                Text("Delete what Hex learned")
+                Text("Delete what CXKeys learned")
                     .font(.subheadline.weight(.medium))
             }
-            .disabled(snapshot.isEmpty && disabledFixes.isEmpty)
-            .confirmationDialog("Delete what Hex learned?", isPresented: $confirmingDelete) {
+            .disabled(snapshot.isEmpty && disabledFixes.isEmpty && !CXPhrasePreferences().hasHistory)
+            .confirmationDialog("Delete what CXKeys learned?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
                     TypingJournal.delete()
                     AdaptiveTouchSettings().requestReset()
                     reload()
                 }
+            } message: {
+                Text("This clears learned corrections, tap patterns and personal phrases. Your saved vocabulary and hidden suggestions stay.")
             }
         }
         .onAppear(perform: reload)

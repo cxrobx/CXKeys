@@ -885,7 +885,9 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
     /// as Apple's three cells share what its icon's cell leaves.
     var stripSlotFrames: [CGRect] {
         let strip = stripFrame
-        let bar = metrics.appleBar ? strip : stripBarFrame
+        // A split Duo can have an 86 pt outer inset. Dividing the full bar first
+        // would subtract that inset and the mic from just one prediction.
+        let bar = metrics.appleBar || isSplit ? strip : stripBarFrame
         let third = bar.width / 3
         return (0..<3).map { index in
             let minX = max(strip.minX, bar.minX + CGFloat(index) * third)

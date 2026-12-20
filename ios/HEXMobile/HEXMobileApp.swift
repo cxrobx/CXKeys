@@ -93,6 +93,8 @@ struct HEXMobileApp: App {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
                     CXSettings()
+                } else if ProcessInfo.processInfo.arguments.contains("--cx-proofread-fixture") {
+                    CXProofreadFixture()
                 } else if Self.hasDebugSnapshotScene {
                     debugSnapshotView
                 } else {
@@ -172,3 +174,17 @@ struct HEXMobileApp: App {
         #endif
     }
 }
+
+#if DEBUG
+/// Exercise the same keyboard panel without a host selection or Full Access.
+private struct CXProofreadFixture: View {
+    @State private var draft = "I saw a apple and the the pear."
+    var body: some View {
+        VStack {
+            Text(draft).accessibilityIdentifier("cx.draft")
+            CXWritingPane(text: draft, translate: false, fullAccess: false) { draft = $0 }
+                .frame(width: 375, height: 240)
+        }
+    }
+}
+#endif

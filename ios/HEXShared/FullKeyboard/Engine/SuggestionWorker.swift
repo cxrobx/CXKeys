@@ -20,6 +20,9 @@ nonisolated struct SuggestionSearch: Sendable {
     var offensive: OffensiveWords
     var swearing: Bool
     var ownTerms: [String]
+    /// The words and phrases you hid (`CXHiddenSuggestions`), taken on the main actor with
+    /// the rest: never a completion, whoever's word it is.
+    var hidden: CXHiddenSuggestions.Snapshot = .empty
 
     struct Result: Sendable {
         var decision: TypingDecoder.Decision?
@@ -44,7 +47,8 @@ nonisolated struct SuggestionSearch: Sendable {
     }
 
     func allows(_ word: String) -> Bool {
-        !offensive.blocks(word, allowSwearing: swearing, after: previous)
+        guard !hidden.contains(word) else { return false }
+        return !offensive.blocks(word, allowSwearing: swearing, after: previous)
             || ownTerms.contains { $0.caseInsensitiveCompare(word) == .orderedSame }
     }
 

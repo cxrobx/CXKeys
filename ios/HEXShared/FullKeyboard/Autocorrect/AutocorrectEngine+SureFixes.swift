@@ -59,7 +59,9 @@ extension AutocorrectEngine {
     func replacementBeforeSlash(
         beforeInput: String?, field: KeyboardFieldKind, autocorrectionType: UITextAutocorrectionType?
     ) -> (original: String, replacement: String)? {
-        guard field == .text, autocorrectionType != .no, isEnabled, hasWords, let before = beforeInput,
+        // Suggest only (`CXCorrectionStrength`): "/" changes nothing either.
+        guard field == .text, autocorrectionType != .no, isEnabled, hasWords, CXCorrectionStrength.current.revisesWords,
+              let before = beforeInput,
               let token = Self.currentToken(in: before), token.count >= 2 else { return nil }
         let lead = before.dropLast(token.count).last
         guard lead.map({ $0.isWhitespace || "([{\"'".contains($0) }) ?? true else { return nil }

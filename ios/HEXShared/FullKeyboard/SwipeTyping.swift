@@ -107,7 +107,7 @@ final class SwipeTyping {
         ownWordsRevision = revision
         let model = decoder.model
         let blocked = TypingDecoder.NeverSuggest(
-            autocorrect.offensiveWords.blocked(allowSwearing: autocorrect.allowsSwearing), model: model
+            autocorrect.neverOffered, model: model
         )
         var extra = SwipeDecoder.ExtraWords()
         if model.language == KeyboardLanguage.english.rawValue {
