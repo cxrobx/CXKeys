@@ -14,10 +14,13 @@ targets:
     platform: macOS
     sources:
       - Sources
+      - path: ../CXIcon.icon
+        buildPhase: resources
       - path: ../HEXMobile/CXSyncEngine.swift
     settings:
       base:
         PRODUCT_NAME: CXKeys
+        ASSETCATALOG_COMPILER_APPICON_NAME: CXIcon
         PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.mac
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: CXKeysMac.entitlements
