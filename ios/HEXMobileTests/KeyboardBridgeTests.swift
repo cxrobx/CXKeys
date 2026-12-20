@@ -1063,7 +1063,7 @@ final class KeyboardBridgeTests: XCTestCase {
     /// field.
     @MainActor
     func testTheModelNoticeOpensHexAndNeverShowsInAPasswordField() throws {
-        let group = try XCTUnwrap(UserDefaults(suiteName: KeyboardBridge.appGroup))
+        let group = try XCTUnwrap(KeyboardBridge.sharedDefaults)
         let keys = [KeyboardParakeetNotice.shownKey, KeyboardParakeetNotice.dayKey, KeyboardParakeetNotice.openedKey, KeyboardParakeetNotice.dismissedKey]
         keys.forEach { group.removeObject(forKey: $0) }
         defer { keys.forEach { group.removeObject(forKey: $0) } }
@@ -1099,7 +1099,7 @@ final class KeyboardBridgeTests: XCTestCase {
     /// once and for good on this iPhone, whatever the counts; it opens nothing and isn't Open Hex.
     @MainActor
     func testTheModelNoticesDismissPutsItAwayForGood() throws {
-        let group = try XCTUnwrap(UserDefaults(suiteName: KeyboardBridge.appGroup))
+        let group = try XCTUnwrap(KeyboardBridge.sharedDefaults)
         let keys = [KeyboardParakeetNotice.shownKey, KeyboardParakeetNotice.dayKey, KeyboardParakeetNotice.openedKey, KeyboardParakeetNotice.dismissedKey]
         keys.forEach { group.removeObject(forKey: $0) }
         defer { keys.forEach { group.removeObject(forKey: $0) } }

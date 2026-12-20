@@ -58,10 +58,10 @@ nonisolated struct KeyboardParakeetSettings {
     var isEnabled: Bool {
         get {
             #if CX_PERSONAL
-            false // A personal build cannot share model files with the extension.
-            #else
-            defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
+            // Only the personal installation lacks a shared model directory.
+            if defaults === KeyboardBridge.sharedDefaults { return false }
             #endif
+            return defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
         }
         nonmutating set { defaults?.set(newValue, forKey: Self.enabledKey) }
     }

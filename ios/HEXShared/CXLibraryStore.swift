@@ -124,7 +124,12 @@ struct CXLibraryStore: @unchecked Sendable {
         return clips()
     }
 
-    func clearClips() { saveClips([]) }
+    func clearClips() {
+        defaults?.removeObject(forKey: Self.clipsKey)
+        #if CX_PERSONAL
+        if defaults === KeyboardBridge.sharedDefaults { CXPersonalBridge.write(Data("[]".utf8), to: "clips") }
+        #endif
+    }
 
     // MARK: Storage
 

@@ -2,6 +2,13 @@ import XCTest
 @testable import HEX
 
 final class CXGIFTests: XCTestCase {
+    #if CX_PERSONAL
+    func testPersonalProfileUsesSystemSpeech() {
+        XCTAssertFalse(KeyboardParakeetSettings().isEnabled)
+        XCTAssertEqual(KeyboardParakeetPlan.current(), .off)
+    }
+    #endif
+
     func testOnlySettingsGoIntoPersonalSnapshot() {
         for key in ["cx.snippets", "cx.links", "cx.commands", "cx.writing.provider", "cxlayout.toolbarEnabled", "customVocabulary.terms"] {
             XCTAssertTrue(CXPersonalBridge.isPreference(key))
