@@ -141,7 +141,7 @@ final class CXKeysUITests: XCTestCase {
         play.tap()
         try await verifyMovement(tile)
         let strip = app.scrollViews["cx.gif.results"]
-        let last = app.buttons["Copy GIF, Sample 9"].firstMatch
+        let last = app.buttons["Copy GIF, Sample 23"].firstMatch
         for _ in 0..<3 {
             strip.swipeLeft(velocity: .fast)
             if last.exists && last.isEnabled && strip.frame.contains(last.frame) { break }
@@ -155,22 +155,63 @@ final class CXKeysUITests: XCTestCase {
 
         // Lay out the unmodified strip at the other keyboard widths. Sample a
         // fully visible tile near the far edge without scrolling to it.
-        for (width, index) in [(390, 1), (669, 3), (951, 6)] {
+        for (width, height, index) in [(320, 205, 3), (390, 285, 3), (669, 285, 7), (951, 285, 13)] {
             app.terminate()
             app.launchEnvironment["CX_GIF_WIDTH"] = String(width)
+            app.launchEnvironment["CX_GIF_HEIGHT"] = String(height)
             app.launch()
             let edge = app.buttons["Copy GIF, Sample \(index)"].firstMatch
             XCTAssertTrue(edge.waitForExistence(timeout: 8))
             if play.exists { play.tap() }
             try await verifyMovement(edge)
+            recordGIFScreen(app, "Grid-\(width)")
         }
+    }
+
+    private func recordGIFScreen(_ app: XCUIApplication, _ label: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = label
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testGIFKeywordSearchAndCollections() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-gif-fixture"]
+        app.launch()
+        defer { app.terminate() }
+        let search = app.buttons["Search GIFs"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap()
+        for key in ["c", "a", "r", "delete", "t", "search"] {
+            let button = app.descendants(matching: .any)["cx.gif.key." + key].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 3), key)
+            if key == "search" { recordGIFScreen(app, "Search-pad") }
+            button.tap()
+        }
+        let cat = app.buttons["Copy GIF, cat 0"].firstMatch
+        XCTAssertTrue(cat.waitForExistence(timeout: 4))
+        cat.tap()
+        XCTAssertTrue(app.staticTexts["Copied · Paste in your app"].firstMatch.waitForExistence(timeout: 2))
+        cat.press(forDuration: 0.8)
+        let save = app.buttons["Add to Favorites"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 4))
+        save.tap()
+        for tab in ["Favorites", "Recent"] {
+            app.buttons[tab].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Copy GIF, Sample 0"].firstMatch.waitForExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["Copy GIF, Sample 1"].firstMatch.exists)
+        }
+        app.buttons["Trending"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Copy GIF, Sample 1"].firstMatch.waitForExistence(timeout: 3))
     }
 
     func testTools() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--cx-tools-fixture"]
-        for (identifier, title) in [("layout", "Layout"), ("library", "Library"), ("writing", "Writing"), ("sync", "iCloud sync")] {
+        for (identifier, title) in [("layout", "Layout"), ("gifSettings", "GIF search"), ("library", "Library"), ("writing", "Writing"), ("sync", "iCloud sync")] {
             app.launch()
             let row = app.buttons["cx." + identifier]
             XCTAssertTrue(row.waitForExistence(timeout: 8))

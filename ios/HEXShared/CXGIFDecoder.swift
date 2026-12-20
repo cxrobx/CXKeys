@@ -45,7 +45,7 @@ final class CXGIFDecoder {
         // source before the next card starts. The original is always copied intact.
         if playing && width * height > 512 * 512 {
             let length = min(frameCount, 36)
-            let side = min(Self.maxPixels, Int(sqrt(524_288.0 / Double(length))))
+            let side = min(Self.maxPixels, Int(sqrt(196_608.0 / Double(length))))
             var frames = [Frame]()
             for i in 0..<length {
                 try Task.checkCancellation()

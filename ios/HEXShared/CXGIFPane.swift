@@ -1,199 +1,229 @@
 import SwiftUI
+import ImageIO
 import UniformTypeIdentifiers
 
 struct CXGIFPane: View {
-    let selection: String
     let fullAccess: Bool
-    let insert: (String) -> Void
-    @State private var query = ""
-    @State private var matches = [CXGIFSearch.Result]()
-    @State private var message = "Select a short phrase in your app or choose a topic above."
-    @State private var copied = false
+    let close: () -> Void
     @Environment(\.accessibilityPlayAnimatedImages) private var autoplay
-    @State private var playOverride: Bool?
-    private var playing: Bool { playOverride ?? autoplay }
+    @State private var model: CXGIFBrowserModel?
 
-    private var topics: [String] {
-        let selected = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        let terms = ["Cat", "Dance", "Laugh", "Applause", "Dog", "Fireworks", "Heart", "Space"]
-        return selected.isEmpty || selected.count > 60 || terms.contains(selected) ? terms : [selected] + terms
+    init(selection: String, fullAccess: Bool, insert: @escaping (String) -> Void,
+         close: @escaping () -> Void, fixture: Bool = false) {
+        self.fullAccess = fullAccess
+        self.close = close
+        // Defer key and settings access until this tool is actually mounted.
+        self.makeModel = {
+            let prefs = fixture ? CXGIFPreferences(defaults: UserDefaults(suiteName: "cx.gif.fixture")!) : CXGIFPreferences()
+            if fixture {
+                prefs.clear(.favorites)
+                prefs.clear(.recent)
+            }
+            return CXGIFBrowserModel(selection: selection, preferences: prefs, fixture: fixture, insert: insert)
+        }
     }
+    private let makeModel: () -> CXGIFBrowserModel
 
     var body: some View {
-        if !fullAccess {
-            Text("Allow Full Access for CXKeys to search Wikimedia Commons and copy GIFs.").padding()
-        } else {
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(copied ? "GIF copied. Paste it in your app." :
-                         (matches.isEmpty ? "Tap a topic to search Wikimedia Commons" : "Tap a GIF to copy it"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if !matches.isEmpty {
-                        Button {
-                            playOverride = !playing
-                        } label: {
-                            Image(systemName: playing ? "pause.circle" : "play.circle")
-                                .frame(width: 44, height: 28)
-                        }
-                        .accessibilityLabel(playing ? "Pause GIFs" : "Play GIFs")
-                    }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(topics, id: \.self) { topic in
-                            Button(topic) { query = topic }.lineLimit(1).buttonStyle(.bordered)
-                        }
-                    }.padding(.horizontal, 12)
-                }.fixedSize(horizontal: false, vertical: true)
-                if matches.isEmpty {
-                    if message.isEmpty { ProgressView() }
-                    else { Text(message).foregroundStyle(.secondary).padding(8) }
+        Group {
+            if !fullAccess {
+                VStack(spacing: 12) {
+                    Label("GIF search needs Full Access", systemImage: "keyboard")
+                        .font(.headline)
+                    Text("Enable Full Access for CXKeys in Settings → General → Keyboard → Keyboards.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Back to keyboard", action: close).buttonStyle(.bordered)
+                }.padding()
+            } else if let model {
+                if model.editing {
+                    @Bindable var editor = model
+                    CXGIFSearchPad(text: $editor.draft, placeholder: model.provider.placeholder,
+                                   suggestions: model.completions, submit: model.search, cancel: model.cancelSearch)
+                        .task(id: model.draft) { await model.suggest() }
                 } else {
-                    ScrollView(.horizontal) {
-                        HStack {
-                            ForEach(matches) { match in
-                                CXGIFCard(match: match, playing: playing, insert: insert) { copied = true }
-                            }
-                        }.padding(.horizontal, 12)
-                    }
-                    .accessibilityIdentifier("cx.gif.results")
+                    CXGIFBrowser(model: model, close: close)
                 }
+            } else { ProgressView() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            guard fullAccess else { return }
+            if model == nil { model = makeModel() }
+            model?.start(autoplay: autoplay)
+        }
+        .onChange(of: autoplay) { _, allowed in model?.updateAutoplay(allowed) }
+        .onDisappear { model?.stop() }
+    }
+
+    #if DEBUG
+    static func fixture() -> Self {
+        Self(selection: "", fullAccess: true, insert: { _ in }, close: {}, fixture: true)
+    }
+    #endif
+}
+
+struct CXGIFAttribution: View {
+    let provider: CXGIFProvider
+    private static let giphyMark = Bundle.main.url(forResource: "CXGiphyMark", withExtension: "png")
+        .flatMap { UIImage(contentsOfFile: $0.path) }
+
+    var body: some View {
+        switch provider {
+        case .giphy:
+            if let mark = Self.giphyMark {
+                Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                    .background(.black, in: RoundedRectangle(cornerRadius: 4))
+                    .accessibilityLabel("Powered by GIPHY")
+            } else {
+                Text("Powered by GIPHY").font(.system(size: 10, weight: .bold))
             }
-            .padding(.top, 4)
-            .task(id: query) {
-                guard !query.isEmpty else { return }
-                matches = []
-                message = ""
-                copied = false
-                do {
-                    let found = try await CXGIFSearch.search(query)
-                    try Task.checkCancellation()
-                    matches = found
-                    message = "No small animated GIFs found. Try another topic."
-                } catch {
-                    if !Task.isCancelled {
-                        query = ""
-                        message = "Search unavailable. Tap a topic to retry."
-                    }
-                }
-            }
+        case .klipy:
+            Text("Powered by KLIPY").font(.system(size: 10, weight: .bold))
+        case .commons:
+            Label("Commons", systemImage: "globe").font(.caption.bold())
         }
     }
 }
 
-private struct CXGIFCard: View {
-    let match: CXGIFSearch.Result
-    let playing: Bool
-    let insert: (String) -> Void
-    let copied: () -> Void
+enum CXGIFMedia {
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpMaximumConnectionsPerHost = 4
+        config.timeoutIntervalForRequest = 15
+        return URLSession(configuration: config)
+    }()
+
+    static func load(_ url: URL) async throws -> Data {
+        #if DEBUG
+        if url.scheme == "cxkeys-fixture" { return CXGIFSample.data(size: 120) }
+        #endif
+        let request = url.host == "upload.wikimedia.org" ? CXGIFSearch.request(url) : URLRequest(url: url)
+        let (file, response) = try await session.download(for: request)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Task.checkCancellation()
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              (1...CXGIFDecoder.maxBytes).contains(size) else { throw URLError(.badServerResponse) }
+        return try Data(contentsOf: file, options: .mappedIfSafe)
+    }
+
+    @CXGIFWork
+    static func contentType(_ data: Data, kind: CXGIFKind) throws -> String {
+        guard let image = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(image) == .statusComplete, CGImageSourceGetCount(image) > 0,
+              let type = CGImageSourceGetType(image) as String?,
+              kind == .meme ? [UTType.png.identifier, UTType.webP.identifier].contains(type) :
+                  type == UTType.gif.identifier else { throw URLError(.cannotDecodeContentData) }
+        return type
+    }
+
+    @CXGIFWork
+    static func still(_ data: Data) throws -> CGImage {
+        try Task.checkCancellation()
+        _ = try contentType(data, kind: .meme)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 240,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
+        return image
+    }
+}
+
+struct CXGIFTile: View {
+    let item: CXGIFItem
+    let model: CXGIFBrowserModel
     @State private var visible = false
-    @State private var original: Data?
     @State private var preview: UIImage?
     @State private var failed = false
+    @State private var retry = 0
+    private var saved: Bool { model.favorites.contains(item.id) }
+    private var favoriteAction: String { saved ? "Remove from Favorites" : "Add to Favorites" }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                guard let original else { return }
-                UIPasteboard.general.setData(original, forPasteboardType: UTType.gif.identifier)
-                copied()
-            } label: {
-                if let preview, !failed {
-                    Image(uiImage: preview).resizable().scaledToFit()
-                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                } else if failed { Text("Unavailable") }
-                else { ProgressView() }
-            }
-            .frame(maxHeight: .infinity)
-            .accessibilityLabel("Copy GIF, \(match.title)")
-            .disabled(original == nil || preview == nil || failed)
-            Menu("Share link") {
-                Button("Insert GIF link") { insert(match.url.absoluteString) }
-                Button("Insert source and license link") { insert(match.source.absoluteString) }
-            }.frame(height: 44)
+        Button {
+            if failed { retry += 1 }
+            else { model.copy(item) }
+        } label: {
+            ZStack {
+                Color.secondary.opacity(0.12)
+                if let preview {
+                    GeometryReader { box in
+                        Image(uiImage: preview).resizable()
+                            .aspectRatio(contentMode: item.kind == .gif ? .fill : .fit)
+                            .frame(width: box.size.width, height: box.size.height)
+                    }
+                } else if failed { Image(systemName: "arrow.clockwise") }
+                else { ProgressView().controlSize(.small) }
+                if saved {
+                    Image(systemName: "heart.fill").font(.caption.bold()).foregroundStyle(.white)
+                        .padding(5).background(.black.opacity(0.55), in: Circle()).padding(5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
+                if !item.credit.isEmpty && item.credit != item.provider.title {
+                    Text(item.credit).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                        .foregroundStyle(.white).padding(.horizontal, 6).padding(.bottom, 4).padding(.top, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+                if model.copying == item.id {
+                    ProgressView().tint(.white).padding(8).background(.black.opacity(0.6), in: Circle())
+                }
+            }.clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
         }
-        .frame(width: 124)
+        .buttonStyle(.plain)
+        .accessibilityLabel(failed ? "Retry, \(item.title)" : "Copy GIF, \(item.title)")
+        .accessibilityHint("Touch and hold for favorites and links")
+        .accessibilityAction(named: Text(favoriteAction)) { model.favorite(item) }
+        .disabled(preview == nil && !failed)
+        .contextMenu {
+            Button(favoriteAction, systemImage: saved ? "heart.slash" : "heart") { model.favorite(item) }
+            Button("Insert link", systemImage: "link") { model.insertLink(item.original) }
+            Button(item.provider == .commons ? "Source and license" : "Insert source link", systemImage: "globe") {
+                model.insertLink(item.source)
+            }
+        }
         .onGeometryChange(for: Bool.self) { card in
             guard let viewport = card.bounds(of: .scrollView(axis: .horizontal)) else { return false }
             return viewport.intersects(CGRect(origin: .zero, size: card.size))
         } action: { visible = $0 }
-        // Keep loading and playback in one task so that scrolling or toggling
-        // playback during a download cannot leave a visible card waiting.
-        .task(id: playback) {
-            guard visible else {
-                original = nil
-                preview = nil
-                return
-            }
-            if !playing && preview != nil { return }
+        .task(id: Playback(visible: visible, playing: model.playing, retry: retry)) {
+            guard visible else { preview = nil; return }
+            if preview != nil && (!model.playing || item.kind == .meme) { return }
             failed = false
             do {
-                let bytes: Data
-                if let original {
-                    bytes = original
-                } else {
-                    bytes = try await Self.load(match.url)
+                let bytes = try await CXGIFMedia.load(item.preview)
+                if item.kind == .meme {
+                    let image = try await CXGIFMedia.still(bytes)
                     try Task.checkCancellation()
-                    original = bytes
+                    preview = UIImage(cgImage: image)
+                    return
                 }
-                let decoder = try await CXGIFDecoder(data: bytes, playing: playing)
+                let animate = model.playing
+                let decoder = try await CXGIFDecoder(data: bytes, playing: animate)
                 let clock = ContinuousClock()
                 repeat {
                     let start = clock.now
                     let frame = try await decoder.next()
                     try Task.checkCancellation()
                     preview = UIImage(cgImage: frame.image)
-                    if !playing { break }
+                    if !animate { break }
                     try await clock.sleep(until: start + .seconds(frame.delay))
                 } while !Task.isCancelled
             } catch {
-                // A damaged later frame should not prevent copying a valid original.
                 if !Task.isCancelled && preview == nil { failed = true }
             }
         }
     }
 
-    private enum Playback { case offscreen, still, animated }
-
-    private var playback: Playback {
-        guard visible else { return .offscreen }
-        return playing ? .animated : .still
-    }
-
-    private static func load(_ url: URL) async throws -> Data {
-        #if DEBUG
-        if url.scheme == "cxkeys-fixture" { return CXGIFSample.data() }
-        #endif
-        if let bytes = cache.object(forKey: url as NSURL) { return bytes as Data }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.data(for: CXGIFSearch.request(url))
-        try Task.checkCancellation()
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              bytes.count <= CXGIFDecoder.maxBytes, bytes.starts(with: "GIF8".utf8)
-        else { throw URLError(.cannotDecodeContentData) }
-        cache.setObject(bytes as NSData, forKey: url as NSURL, cost: bytes.count)
-        return bytes
-    }
-
-    private static let cache: NSCache<NSURL, NSData> = {
-        let cache = NSCache<NSURL, NSData>()
-        cache.totalCostLimit = 9_000_000
-        return cache
-    }()
-}
-
-#if DEBUG
-extension CXGIFPane {
-    /// A local strip for simulator UI tests. Each tile has two distinct frames.
-    static func fixture() -> Self {
-        let results = (0..<10).map { index in
-            let url = URL(string: "cxkeys-fixture://gif/\(index)")!
-            return CXGIFSearch.Result(url: url, source: url, title: "Sample \(index)")
-        }
-        var pane = Self(selection: "", fullAccess: true, insert: { _ in })
-        pane._matches = State(initialValue: results)
-        return pane
+    private struct Playback: Equatable {
+        let visible: Bool
+        let playing: Bool
+        let retry: Int
     }
 }
-#endif

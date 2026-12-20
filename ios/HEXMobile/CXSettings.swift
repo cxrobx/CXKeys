@@ -16,6 +16,9 @@ struct CXSettings: View {
                     NavigationLink { CXLibrarySettings() } label: {
                         Label("Snippets, links and clips", systemImage: "square.stack")
                     }.accessibilityIdentifier("cx.library")
+                    NavigationLink { CXGIFSettings() } label: {
+                        Label("GIF search", systemImage: "rectangle.stack.badge.play")
+                    }.accessibilityIdentifier("cx.gifSettings")
                     NavigationLink { CXWritingSettings() } label: {
                         Label("Writing and translation", systemImage: "text.badge.star")
                     }.accessibilityIdentifier("cx.writing")

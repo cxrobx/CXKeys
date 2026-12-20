@@ -24,7 +24,7 @@ nonisolated enum CXPersonalBridge {
         guard !modelReportKeys.contains(key) else { return false }
         return key.hasPrefix("cxlayout.") || key.hasPrefix("settings.") ||
             key.hasPrefix("experiments.") || key.hasPrefix("cx.writing.") ||
-            ["cx.snippets", "cx.links", "cx.commands", "customVocabulary.terms",
+            ["cx.gif.provider", "cx.gif.suggestions", "cx.gif.recent", "cx.snippets", "cx.links", "cx.commands", "customVocabulary.terms",
              "app.microphoneAllowed"].contains(key)
     }
 

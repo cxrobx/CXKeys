@@ -1,12 +1,16 @@
 import Foundation
 
-/// Search is explicit. Only a confirmed query goes to Commons, never the surrounding document.
+/// Commons accepts submitted searches, a starter topic and saved file titles.
 enum CXGIFSearch {
     struct Result: Identifiable, Equatable {
         let url: URL
         let source: URL
         let title: String
         var id: URL { url }
+        var item: CXGIFItem {
+            CXGIFItem(id: title, provider: .commons, kind: .gif, title: title,
+                      preview: url, original: url, source: source, credit: "")
+        }
     }
 
     private struct Response: Decodable {
@@ -63,12 +67,24 @@ enum CXGIFSearch {
         return try await fetch("intitle:" + term)
     }
 
+    static func lookup(_ ids: [String]) async throws -> [Result] {
+        let names = ids.filter { !$0.contains("|") }.prefix(50).map { "File:" + $0 }
+        guard !names.isEmpty else { return [] }
+        let entries = try await requestResults([("action", "query"), ("titles", names.joined(separator: "|")),
+            ("prop","imageinfo"), ("iiprop","url|size|mime"), ("format","json"), ("formatversion","2")])
+        return ids.compactMap { id in entries.first { $0.title == id } }
+    }
+
     private static func fetch(_ term: String) async throws -> [Result] {
-        var url = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
         let parameters = [("action","query"), ("generator","search"),
                           ("gsrsearch",term + " filemime:image/gif"), ("gsrnamespace","6"),
-                          ("gsrlimit","10"), ("prop","imageinfo"), ("iiprop","url|size|mime"),
+                          ("gsrlimit","30"), ("prop","imageinfo"), ("iiprop","url|size|mime"),
                           ("format","json"), ("formatversion","2")]
+        return try await requestResults(parameters)
+    }
+
+    private static func requestResults(_ parameters: [(String, String)]) async throws -> [Result] {
+        var url = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         url.percentEncodedQueryItems = parameters.map {
             URLQueryItem(name: $0.0, value: $0.1.addingPercentEncoding(withAllowedCharacters: allowed))
@@ -77,6 +93,6 @@ enum CXGIFSearch {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let (data, _) = try await session.data(for: request(address))
-        return Array(try results(data).prefix(12))
+        return try results(data)
     }
 }

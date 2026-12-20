@@ -79,6 +79,14 @@ private struct CXToolPanel: View {
     }
 
     var body: some View {
+        if action == "gif" && !stale {
+            CXGIFPane(selection: selection, fullAccess: fullAccess, insert: apply, close: close)
+        } else {
+            standardPanel
+        }
+    }
+
+    private var standardPanel: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(["ai": "Rewrite", "translate": "Translate", "gif": "GIFs",
@@ -100,8 +108,6 @@ private struct CXToolPanel: View {
                 } else {
                     CXWritingPane(text: selection, translate: action == "translate", fullAccess: fullAccess, apply: apply)
                 }
-            } else if action == "gif" {
-                CXGIFPane(selection: selection, fullAccess: fullAccess, insert: apply)
             } else {
                 CXLibraryPane(action: action, fullAccess: fullAccess, insert: apply)
             }

@@ -59,7 +59,7 @@ extension CXGIFTests {
     func testLargePreviewBuffersStayBoundedOnWideStrip() async throws {
         let data = CXGIFSample.data(size: 640, frames: 24)
         var cards = [CXGIFDecoder]()
-        for _ in 0..<8 { cards.append(try await CXGIFDecoder(data: data)) }
+        for _ in 0..<18 { cards.append(try await CXGIFDecoder(data: data)) }
         XCTAssertGreaterThan(cards[0].bufferedBytes, 0)
         XCTAssertLessThanOrEqual(cards.reduce(0) { $0 + $1.bufferedBytes }, 18 * 1024 * 1024)
         let paused = try await CXGIFDecoder(data: data, playing: false)
@@ -74,5 +74,32 @@ extension CXGIFTests {
             let bytes = images.reduce(0) { $0 + $1.bytesPerRow * $1.height }
             XCTAssertLessThanOrEqual(bytes, 2 * 1024 * 1024)
         }
+    }
+}
+
+extension CXGIFTests {
+    func testGIFPreferencesSeparateSourcesFormatsAndCollections() {
+        let name = "cx.test." + UUID().uuidString
+        let suite = UserDefaults(suiteName: name)!
+        defer { suite.removePersistentDomain(forName: name) }
+        let store = CXGIFPreferences(defaults: suite)
+        XCTAssertEqual(store.preferred, .giphy)
+        XCTAssertEqual(store.effective { _ in false }, .commons)
+        XCTAssertEqual(store.effective { $0 == .klipy }, .klipy)
+        XCTAssertFalse(store.onlineSuggestions)
+        XCTAssertFalse(CXPersonalBridge.isPreference("cx.gif.ids.giphy.gif.recent"))
+        XCTAssertTrue(CXPersonalBridge.isPreference("cx.gif.provider"))
+        let url = URL(string: "https://example.com/unused.gif")!
+        let item = CXGIFItem(id: "first", provider: .giphy, kind: .gif, title: "example", preview: url,
+                             original: url, source: url, credit: "")
+        XCTAssertEqual(store.mark(item, in: .favorites), ["first"])
+        XCTAssertTrue(store.ids(.klipy, .gif, .favorites).isEmpty)
+        XCTAssertTrue(store.ids(.giphy, .sticker, .favorites).isEmpty)
+        XCTAssertEqual(store.mark(item, in: .recent), ["first"])
+        XCTAssertEqual(store.mark(item, in: .recent), ["first"])
+        store.rememberRecent = false
+        XCTAssertTrue(store.mark(item, in: .recent).isEmpty)
+        XCTAssertEqual(store.ids(.giphy, .gif, .favorites), ["first"])
+        XCTAssertTrue(store.mark(item, in: .favorites).isEmpty)
     }
 }
