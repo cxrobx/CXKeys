@@ -94,7 +94,7 @@ actor ParakeetTranscriber: LocalTranscribing {
     }
 
     nonisolated static var hasCachedModel: Bool {
-        AsrModels.modelsExist(at: cacheDirectory, version: .v2)
+        SpeechModelStore.bundledV2 != nil || AsrModels.modelsExist(at: cacheDirectory, version: .v2)
     }
 
     func prepare(
@@ -133,23 +133,28 @@ actor ParakeetTranscriber: LocalTranscribing {
         progress.update { $0.startLoading(at: Date.now.timeIntervalSinceReferenceDate) }
         // `load` alone: `downloadAndLoad` loads (and on a first run compiles) every model
         // once to check the download and again to return it.
-        let models = try await AsrModels.load(
-            from: Self.cacheDirectory,
-            version: .v2,
-            progressHandler: { event in
-                // FluidAudio ends each model's load with an empty compiling name.
-                guard case .compiling(let name) = event.phase, name.isEmpty else { return }
-                let now = Date.now.timeIntervalSinceReferenceDate
-                progress.update { $0.finishModel(at: now) }
-            }
-        )
+        let models: AsrModels
+        if let bundled = SpeechModelStore.bundledV2 {
+            models = try AsrModels.loadLocal(from: bundled, version: .v2)
+        } else {
+            models = try await AsrModels.load(
+                from: Self.cacheDirectory,
+                version: .v2,
+                progressHandler: { event in
+                    // FluidAudio ends each model's load with an empty compiling name.
+                    guard case .compiling(let name) = event.phase, name.isEmpty else { return }
+                    let now = Date.now.timeIntervalSinceReferenceDate
+                    progress.update { $0.finishModel(at: now) }
+                }
+            )
+        }
         let manager = AsrManager(config: .default)
         try await manager.loadModels(models)
         self.manager = manager
         loaded = true
         compiled.markCurrent()
         // Loaded, so every file is there (a download from before the marker, too).
-        SpeechModelStore.markComplete(Self.cacheDirectory)
+        if SpeechModelStore.bundledV2 == nil { SpeechModelStore.markComplete(Self.cacheDirectory) }
         progress.update { $0.finish() }
     }
 

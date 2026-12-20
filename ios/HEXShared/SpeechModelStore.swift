@@ -25,6 +25,21 @@ nonisolated enum SpeechModelStore {
         return base.appendingPathComponent("SpeechModels", isDirectory: true)
     }
 
+    /// One signed, read-only copy in the extension. The host can also read its embedded
+    /// plug-in, so it can report availability without downloading a second copy.
+    static let bundledV2: URL? = {
+        #if CX_PERSONAL
+        let bundle = Bundle.main
+        let keyboard = bundle.bundleURL.pathExtension == "appex" ? bundle.bundleURL :
+            bundle.builtInPlugInsURL?.appendingPathComponent("HEXKeyboard.appex", isDirectory: true)
+        guard let directory = keyboard?.appendingPathComponent("CXParakeetV2", isDirectory: true),
+              isComplete(directory) else { return nil }
+        return directory
+        #else
+        return nil
+        #endif
+    }()
+
     static var parakeetV2: URL { root.appendingPathComponent(parakeetV2Folder, isDirectory: true) }
     static var parakeetUltra: URL { root.appendingPathComponent(parakeetUltraFolder, isDirectory: true) }
     static var legacyAppGroupParakeetUltra: URL {

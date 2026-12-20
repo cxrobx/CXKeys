@@ -23,6 +23,23 @@ iCloud key-value sync is off by default. It covers snippets, links, custom comma
 Generate with XcodeGen in `ios`. Select your development team for device builds. The host and extensions use the original internal target names so shared tests and imports stay compatible.
 
 - Standard builds use `group.com.cx.cxkeys`. Assign it to `com.cx.cxkeys` and `com.cx.cxkeys.keyboard` in the Apple Developer portal. This profile supports the shared Parakeet and typing model directories and the warm dictation session.
-- Pass `CX_PROFILE=CX_PERSONAL` to xcodebuild for a personal install without a shared filesystem. The host publishes preferences as it leaves the foreground. With Full Access the keyboard reloads them when shown. Saved clips and access reports use separate device-only Keychain items. Use iOS 26+ with Apple Speech for inline dictation. Shared downloaded models, cross-process typing history and warm-session handoff are unavailable. The Mac companion shares the host's iCloud store in either profile.
+- Pass `CX_PROFILE=CX_PERSONAL` to xcodebuild for a personal install without a shared filesystem. The host publishes preferences as it leaves the foreground. With Full Access the keyboard reloads them when shown. Saved clips and access reports use separate device-only Keychain items. Inline dictation on iOS 26+ uses Apple Speech unless you include Parakeet V2 as described below. Shared downloaded models, cross-process typing history and warm-session handoff are unavailable. The Mac companion shares the host's iCloud store in either profile.
 
 Run the CXKeys tests with the HEXMobile scheme, including CXKeysUITests and the CX-prefixed HEXMobileTests classes. The Mac sync checks run with `CXKeysMac/scripts/test.sh`. Real-device checks include microphone permissions, dictation, host-app text handling, GIF pasting, Keychain sharing and two-device iCloud delivery.
+
+
+## Offline English dictation on the personal profile
+
+The optional personal build embeds one read-only copy of [FluidInference’s Core ML conversion](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) of NVIDIA Parakeet V2 in the keyboard. This adds about 464 MB to the installation. The weights stay outside Git. The app can read its embedded keyboard bundle, so it does not need another English download. The standard App Group profile continues to use downloadable models.
+
+From the iOS directory, choose a model cache outside the checkout and run the following commands. The fetcher pins a revision and checks each file. Xcode verifies the staged files offline before signing.
+
+```sh
+model="$HOME/Library/Caches/CXKeys/ParakeetV2"
+python3 scripts/cx-parakeet.py "$model"
+xcodegen generate
+xcodebuild -project HEXMobile.xcodeproj -scheme HEXMobile -destination 'generic/platform=iOS' \
+  CX_PROFILE=CX_PERSONAL CX_PARAKEET_DIR="$model" DEVELOPMENT_TEAM="$TEAM_ID" build
+```
+
+Allow Full Access, choose English and turn on **Settings → Dictation → Speech model in keyboard**. Open the keyboard in a text field and leave it visible for the first compilation. Return to CXKeys to check for **Ready in the keyboard**. The keyboard sends its load status and memory measurements to the app through a device-only Keychain item. Apple Speech handles dictation during compilation, when the keyboard lacks memory, when the Neural Engine cannot run the model, and for unsupported languages. Disabling the switch stops use of the bundled model. The signed copy remains until the build is replaced or uninstalled.

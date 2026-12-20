@@ -13,8 +13,16 @@ nonisolated enum CXPersonalBridge {
         #endif
     }
 
+    // Keyboard measurements and load state must never be overwritten by stale host settings.
+    static let modelReportKeys = [
+        KeyboardParakeetSettings.keyboardLimitKey, KeyboardParakeetSettings.keyboardStateKey,
+        KeyboardParakeetSettings.keyboardStateAtKey, KeyboardParakeetSettings.keyboardStateReasonKey,
+        KeyboardParakeetSettings.keyboardStateFreeKey, KeyboardParakeetSettings.keyboardStateMultilingualKey
+    ]
+
     static func isPreference(_ key: String) -> Bool {
-        key.hasPrefix("cxlayout.") || key.hasPrefix("settings.") ||
+        guard !modelReportKeys.contains(key) else { return false }
+        return key.hasPrefix("cxlayout.") || key.hasPrefix("settings.") ||
             key.hasPrefix("experiments.") || key.hasPrefix("cx.writing.") ||
             ["cx.snippets", "cx.links", "cx.commands", "customVocabulary.terms",
              "app.microphoneAllowed"].contains(key)
@@ -64,6 +72,8 @@ nonisolated enum CXPersonalBridge {
             defaults.removeObject(forKey: key)
         }
         for (key, value) in dictionary where isPreference(key) {
+            if key == KeyboardParakeetSettings.purgeCompiledKey,
+               KeyboardParakeetSettings().keyboardState?.state == .ready { continue }
             if !(local[key] as? NSObject == value as? NSObject) { defaults.set(value, forKey: key) }
         }
         readClips()
@@ -74,7 +84,23 @@ nonisolated enum CXPersonalBridge {
         UserDefaults.standard.set(data, forKey: "cx.clips")
     }
 
+    static func publishModelReport() {
+        guard SpeechModelStore.bundledV2 != nil, Bundle.main.bundleURL.pathExtension == "appex" else { return }
+        var report: [String: Any] = [:]
+        for key in modelReportKeys { report[key] = UserDefaults.standard.object(forKey: key) }
+        if let data = try? PropertyListSerialization.data(fromPropertyList: report, format: .binary, options: 0) {
+            write(data, to: "modelStatus")
+        }
+    }
+
     static func receiveReport() {
+        if SpeechModelStore.bundledV2 != nil, let data = read("modelStatus"),
+           let report = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            for key in modelReportKeys { UserDefaults.standard.set(report[key], forKey: key) }
+            if report[KeyboardParakeetSettings.keyboardStateKey] as? String == "ready" {
+                KeyboardParakeetSettings().purgesCompiled = false
+            }
+        }
         guard let data = read("access"),
               let report = try? JSONDecoder().decode(KeyboardFullAccessReport.self, from: data) else { return }
         UserDefaults.standard.set(data, forKey: report.isOn ? "keyboard.fullAccessOn" : "keyboard.fullAccessOff")

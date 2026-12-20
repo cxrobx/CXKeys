@@ -25,7 +25,11 @@ struct CXSettings: View {
                     }.accessibilityIdentifier("cx.sync")
                 } footer: {
                     #if CX_PERSONAL
-                    Text("This build uses Apple Speech in the keyboard. Allow Full Access to load your tools when you switch apps. Sync is optional.")
+                    if SpeechModelStore.bundledV2 != nil {
+                        Text("Parakeet V2 is included for English dictation. Check its status in Settings → Dictation. Allow Full Access to share keyboard settings.")
+                    } else {
+                        Text("This build uses Apple Speech in the keyboard. Allow Full Access to load your tools when you switch apps. Sync is optional.")
+                    }
                     #else
                     Text("Sync is optional. Your dictation audio stays on this iPhone.")
                     #endif

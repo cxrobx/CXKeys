@@ -81,7 +81,7 @@ nonisolated enum KeyboardParakeetPlan: Equatable, Sendable {
         defaults: UserDefaults? = KeyboardBridge.sharedDefaults,
         preferred: [String] = Locale.preferredLanguages,
         physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
-        v2Downloaded: Bool = SpeechModelStore.isComplete(SpeechModelStore.parakeetV2),
+        v2Downloaded: Bool = SpeechModelStore.bundledV2 != nil || SpeechModelStore.isComplete(SpeechModelStore.parakeetV2),
         ultraDownloaded: Bool = SpeechModelStore.isComplete(SpeechModelStore.availableParakeetUltra)
     ) -> KeyboardParakeetPlan {
         let parakeet = KeyboardParakeetSettings(defaults: defaults)

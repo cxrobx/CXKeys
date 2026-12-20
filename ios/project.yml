@@ -128,6 +128,16 @@ targets:
       # The app's String Catalog, so the keyboard's words (the Hex key menu first) follow
       # the iPhone's language where Hex is translated.
       - HEXMobile/Localizable.xcstrings
+    postBuildScripts:
+      - name: Stage optional offline English model
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          dest="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/CXParakeetV2"
+          if [ -d "$dest" ]; then rm -rf "$dest"; fi
+          if [ "${CX_PROFILE:-}" = CX_PERSONAL ] && [ -n "${CX_PARAKEET_DIR:-}" ]; then
+            python3 "$SRCROOT/scripts/cx-parakeet.py" "$CX_PARAKEET_DIR" --stage "$dest"
+          fi
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio

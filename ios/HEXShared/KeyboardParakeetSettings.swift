@@ -58,8 +58,7 @@ nonisolated struct KeyboardParakeetSettings {
     var isEnabled: Bool {
         get {
             #if CX_PERSONAL
-            // Only the personal installation lacks a shared model directory.
-            if defaults === KeyboardBridge.sharedDefaults { return false }
+            if defaults === KeyboardBridge.sharedDefaults, SpeechModelStore.bundledV2 == nil { return false }
             #endif
             return defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
         }
@@ -143,6 +142,9 @@ nonisolated struct KeyboardParakeetSettings {
             defaults?.removeObject(forKey: Self.keyboardStateReasonKey)
             defaults?.removeObject(forKey: Self.keyboardStateFreeKey)
         }
+        #if CX_PERSONAL
+        if defaults === KeyboardBridge.sharedDefaults { CXPersonalBridge.publishModelReport() }
+        #endif
     }
 
     /// What was free when the keyboard last said it was short of memory (bytes), where it
@@ -183,6 +185,9 @@ nonisolated struct KeyboardParakeetSettings {
         guard limit > 0 else { return }
         if let known = keyboardLimit, abs(known - limit) < KeyboardParakeetBudget.megabyte { return }
         defaults?.set(limit, forKey: Self.keyboardLimitKey)
+        #if CX_PERSONAL
+        if defaults === KeyboardBridge.sharedDefaults { CXPersonalBridge.publishModelReport() }
+        #endif
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(Self.keyboardLimitNotification as CFString),

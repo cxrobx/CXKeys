@@ -166,7 +166,9 @@ final class KeyboardParakeetDownload {
         return total
     }
 
-    var isDownloaded: Bool { SpeechModelStore.isComplete(ParakeetTranscriber.cacheDirectory) }
+    var isDownloaded: Bool {
+        SpeechModelStore.bundledV2 != nil || SpeechModelStore.isComplete(ParakeetTranscriber.cacheDirectory)
+    }
 
     /// What holds the download back now, nil once it may start by itself.
     var hold: Hold? {
@@ -414,7 +416,7 @@ struct KeyboardParakeetStatus: View {
                     // Downloaded where the keyboard measured it can't use it (a switch turned on by
                     // hand downloaded it anyway): never removed by itself. Not Multilingual's,
                     // which Hex dictates with too, nor V2 while Hex dictates with it.
-                    if !multilingual, download.state == .idle, download.isDownloaded,
+                    if SpeechModelStore.bundledV2 == nil, !multilingual, download.state == .idle, download.isDownloaded,
                        download.hold == .keyboardTooSmall,
                        !DictationController.shared.dictatesWithKeyboardParakeet {
                         let bytes = KeyboardParakeetDownload.bytesOnDisk(ParakeetTranscriber.cacheDirectory)
@@ -654,7 +656,7 @@ struct SpeechModelHomeCard: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { _ in
             let settings = KeyboardParakeetSettings()
-            if Self.shows(
+            if SpeechModelStore.bundledV2 == nil, Self.shows(
                 enabled: settings.isEnabled,
                 fits: KeyboardParakeetSettings.fits(),
                 hold: download.hold,

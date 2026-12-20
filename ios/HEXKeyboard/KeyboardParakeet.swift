@@ -24,7 +24,10 @@ final class KeyboardParakeet {
         /// BCP 47: the language the text goes through Hex's steps in.
         let language: String
 
-        var directory: URL { multilingual ? SpeechModelStore.availableParakeetUltra : SpeechModelStore.parakeetV2 }
+        var directory: URL {
+            if multilingual { return SpeechModelStore.availableParakeetUltra }
+            return SpeechModelStore.bundledV2 ?? SpeechModelStore.parakeetV2
+        }
         var engineName: String { multilingual ? "Parakeet Ultra (keyboard)" : "Parakeet V2 (keyboard)" }
         var label: String { multilingual ? "parakeet-ultra" : "parakeet-v2" }
     }

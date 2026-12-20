@@ -280,7 +280,13 @@ struct DictationSettingsPage: View {
                 .disabled(!keyboardParakeetFits)
 
                 // Where the iPhone has the memory for either model (the switch above says why not).
-                if keyboardParakeetFits {
+                if SpeechModelStore.bundledV2 != nil {
+                    Text("Parakeet V2 is included for English. Other languages use Apple speech recognition in the keyboard.")
+                        .font(.footnote)
+                        .foregroundStyle(HexTheme.textMuted)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                } else if keyboardParakeetFits {
                     SettingsDivider()
 
                     SpeechModelChoiceRow(choice: speechModel) { choice in
@@ -305,7 +311,7 @@ struct DictationSettingsPage: View {
                 if keyboardParakeet {
                     KeyboardParakeetStatus(
                         download: KeyboardParakeetDownload.shared,
-                        multilingual: speechModel == .multilingual,
+                        multilingual: SpeechModelStore.bundledV2 == nil && speechModel == .multilingual,
                         offersMobileData: true
                     )
                         .padding(.horizontal, 12)
