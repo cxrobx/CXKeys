@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// One button on the full keyboard's toolbar. The raw value is the ID handed to
-/// `CXTools.present(_:from:)`; `dictate` runs the keyboard's own mic action instead.
+/// `CXTools.present(_:from:)`; dictation and split layout are handled locally.
 nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
+    case splitKeyboard
     case ai
     case clipboard
     case snippets
@@ -16,6 +17,7 @@ nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
 
     var title: String {
         switch self {
+        case .splitKeyboard: String(localized: "Split keyboard")
         case .ai: String(localized: "AI")
         case .clipboard: String(localized: "Clipboard")
         case .snippets: String(localized: "Snippets")
@@ -29,6 +31,7 @@ nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
     /// SF Symbol for the toolbar button and the settings row.
     var symbol: String {
         switch self {
+        case .splitKeyboard: "rectangle.split.2x1"
         case .ai: "sparkles"
         case .clipboard: "doc.on.clipboard"
         case .snippets: "text.quote"
@@ -76,9 +79,9 @@ struct CXLayoutPreferences {
         static let thumbReach = "cxlayout.thumbReach"
     }
 
-    /// The narrowest screen two halves fit at Apple's split pitch: five 57 pt keys a side,
-    /// the half-key row offsets, and a usable thumb gap.
-    nonisolated static let minimumSplitWidth: CGFloat = 660
+    /// The 678 pt landscape cover can lose 75 pt per side to the host's safe area.
+    /// Leave a small tolerance for rounding, while excluding the upright cover.
+    nonisolated static let minimumSplitWidth: CGFloat = 520
 
     private let defaults: UserDefaults?
 
@@ -127,6 +130,8 @@ struct CXLayoutPreferences {
         for action in raw.compactMap(CXToolbarAction.init(rawValue:)) where seen.insert(action).inserted {
             order.append(action)
         }
+        // Keep the switch within reach on upgrades, preserving the other tools' order.
+        if seen.insert(.splitKeyboard).inserted { order.insert(.splitKeyboard, at: 0) }
         for action in CXToolbarAction.allCases where !seen.contains(action) {
             order.append(action)
         }
@@ -153,13 +158,17 @@ struct CXLayoutPreferences {
         nonmutating set { defaults?.set(newValue.rawValue, forKey: Key.foldedMode) }
     }
 
+    var joinsUnfoldedKeyboard: Bool {
+        FullKeyboardSettings(defaults: defaults).joinsKeyboardWhenUnfolded
+    }
+
     /// Unfolded (the inner screen). Automatic splits upright as Apple does; Split splits
     /// turned too; Joined never splits. Joined mirrors Labs › Join the keyboard when unfolded,
     /// so either switch reads the same.
     var unfoldedMode: CXKeyboardSplitMode {
         get {
             if let mode = defaults?.string(forKey: Key.unfoldedMode).flatMap(CXKeyboardSplitMode.init(rawValue:)) { return mode }
-            return FullKeyboardSettings(defaults: defaults).joinsKeyboardWhenUnfolded ? .joined : .automatic
+            return joinsUnfoldedKeyboard ? .joined : .automatic
         }
         nonmutating set {
             defaults?.set(newValue.rawValue, forKey: Key.unfoldedMode)
@@ -194,7 +203,7 @@ struct CXLayoutPreferences {
         case .unfoldedWide, .unfoldedTall:
             switch unfolded {
             case .joined: return false
-            case .automatic: return posture.splitsKeyboard && orientation == .portrait
+            case .automatic: return posture.splitsKeyboard && orientation == .portrait && width >= minimumSplitWidth
             case .split: return width >= minimumSplitWidth
             }
         }

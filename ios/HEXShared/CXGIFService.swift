@@ -60,7 +60,11 @@ enum CXGIFService {
         let key = try validKey(key)
         let section = try endpoint(provider, kind)
         var seen = Set<String>()
-        let wanted = ids.filter { isValidID($0, provider) && seen.insert($0).inserted }
+        let wanted = ids.compactMap { id -> String? in
+            guard isValidID(id, provider) else { return nil }
+            let stable = provider == .klipy ? canonicalSlug(id) : id
+            return seen.insert(stable).inserted ? stable : nil
+        }
         guard !wanted.isEmpty else { return [] }
         var found = [String: CXGIFItem]()
         let chunk = provider == .giphy ? 100 : 50
@@ -362,6 +366,12 @@ enum CXGIFService {
         return page.data.compactMap { $0.value.flatMap { klipyItem($0, kind: kind) } }
     }
 
+    // Search adds a tracking suffix that KLIPY omits on saved-item lookups.
+    static func canonicalSlug(_ slug: String) -> String {
+        let base = slug.replacing(/--k[A-Za-z0-9_-]{8}$/, with: "")
+        return base.isEmpty ? slug : base
+    }
+
     private static func klipyItem(_ item: KlipyItem, kind: CXGIFKind) -> CXGIFItem? {
         // Ads (`type == "ad"`) are HTML for a web view, which a keyboard cannot host.
         guard item.type?.lowercased() != "ad", isValidID(item.slug, .klipy), let file = item.file
@@ -382,7 +392,7 @@ enum CXGIFService {
               let original = pickFile(["hd", "md", "sm"], side: maxSourceSide) else { return nil }
         let path = switch kind { case .gif: "gifs"; case .sticker: "stickers"; case .meme: "memes" }
         let fallback = switch kind { case .gif: "GIF"; case .sticker: "Sticker"; case .meme: "Meme" }
-        return CXGIFItem(id: item.slug, provider: .klipy, kind: kind,
+        return CXGIFItem(id: canonicalSlug(item.slug), provider: .klipy, kind: kind,
                          title: cleanTitle(item.title, fallback: fallback),
                          preview: preview, original: original,
                          source: URL(string: "https://klipy.com/\(path)/\(item.slug)")!, credit: "KLIPY")

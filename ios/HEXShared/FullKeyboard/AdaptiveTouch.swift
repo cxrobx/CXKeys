@@ -132,7 +132,7 @@ nonisolated struct AdaptiveTouchGeometry: Equatable, Sendable {
     init?(layout: KeyboardLayout) {
         guard layout.layer == .letters else { return nil }
         let m = layout.metrics
-        let pitchWidth = layout.isSplit ? SplitGeometry.pitch : layout.characterWidth + m.gap
+        let pitchWidth = layout.swipePitch
         let pitchHeight = m.keyHeight + m.rowGap
         guard pitchWidth > 0, pitchHeight > 0 else { return nil }
 

@@ -31,7 +31,7 @@ final class CXLayoutPreferencesTests: XCTestCase {
     func testOrderDropsUnknownAndDuplicateIDsAndAppendsNewActions() {
         defaults.set(["gif", "nope", "ai", "gif"], forKey: CXLayoutPreferences.Key.toolbarOrder)
         let order = CXLayoutPreferences(defaults: defaults).toolbarOrder
-        XCTAssertEqual(Array(order.prefix(2)), [.gif, .ai])
+        XCTAssertEqual(Array(order.prefix(3)), [.splitKeyboard, .gif, .ai])
         XCTAssertEqual(Set(order), Set(CXToolbarAction.allCases))
         XCTAssertEqual(order.count, CXToolbarAction.allCases.count)
     }
@@ -39,12 +39,12 @@ final class CXLayoutPreferencesTests: XCTestCase {
     func testHiddenActionsLeaveTheToolbar() {
         let prefs = CXLayoutPreferences(defaults: defaults)
         prefs.toolbarOrder = [.translate, .ai, .clipboard, .snippets, .links, .gif, .dictate]
-        prefs.hiddenActions = [.ai, .gif]
+        prefs.hiddenActions = [.ai, .gif, .splitKeyboard]
         XCTAssertEqual(prefs.visibleActions, [.translate, .clipboard, .snippets, .links, .dictate])
     }
 
     func testToolbarIDsMatchCXToolsContract() {
-        let ids = Set(CXToolbarAction.allCases.filter { $0 != .dictate }.map(\.rawValue))
+        let ids = Set(CXToolbarAction.allCases.filter { $0 != .dictate && $0 != .splitKeyboard }.map(\.rawValue))
         XCTAssertEqual(ids, ["ai", "clipboard", "snippets", "links", "gif", "translate"])
     }
 
@@ -206,12 +206,12 @@ final class CXLayoutPreferencesTests: XCTestCase {
         let model = KeyboardViewModel()
         model.hasFullAccess = false
         let view = FullKeyboardView(model: model, target: target)
+        view.cxLayoutPreferences = CXLayoutPreferences(defaults: defaults)
         view.engine.posture = posture
         view.hexPlacementOverride = hex
         view.frame = CGRect(x: 0, y: 0, width: width, height: view.preferredHeight)
         view.syncSettings()
         view.cxToolbarEnabled = true
-        view.cxToolbar.setActions(CXToolbarAction.allCases)
         view.cxToolbarPersistent = persistent
         view.engine.configureForField()
         view.setNeedsLayout()
@@ -294,7 +294,7 @@ final class CXLayoutPreferencesTests: XCTestCase {
         let pinned = view.cxToolbar.frame
         view.cxToolbar.control(id: "cx-toolbar-tools")?.sendActions(for: .primaryActionTriggered)
         XCTAssertTrue(view.cxToolbarState.trayOpen)
-        XCTAssertEqual(view.cxToolbar.shownActions, CXToolbarAction.allCases, "every tool in the tray")
+        XCTAssertEqual(view.cxToolbar.shownActions, CXToolbarAction.allCases.filter { $0 != .splitKeyboard }, "every available tool in the tray")
         XCTAssertGreaterThan(view.cxToolbar.frame.width, pinned.width * 4)
         XCTAssertEqual(view.stripView.alpha, 0, "the tray lies over the suggestions")
         let close = try center(of: "cx-toolbar-close", in: view)
@@ -349,6 +349,87 @@ final class CXLayoutPreferencesTests: XCTestCase {
         clock += 5
         let top = CGPoint(x: toolbar.midX, y: toolbar.midY)
         XCTAssertTrue(view.hitTest(top, with: nil)?.isDescendant(of: view.cxToolbar) == true, "and the tools theirs once typing stops")
+    }
+
+    func testSplitFitsInsetLandscapeWindowsWithoutOverlappingTargets() throws {
+        CXLayoutRuntime.foldedMode = .split
+        CXLayoutRuntime.unfoldedMode = .split
+        for (width, inset, posture) in [(528, 75, KeyboardPosture.cover), (655, 7, .unfoldedTall)] {
+            for layer in [KeyboardLayer.letters, .numbers, .symbols] {
+                let layout = KeyboardLayout(width: CGFloat(width), orientation: .landscape, layer: layer,
+                    showsGlobe: true, showsEmoji: true, posture: posture, windowInset: CGFloat(inset), numberRow: true)
+                let split = try XCTUnwrap(layout.split)
+                XCTAssertEqual(layout.swipePitch, layout.characterWidth + split.scaledGap, accuracy: 0.01)
+                for key in layout.keys where key.row >= 0 {
+                    XCTAssertGreaterThanOrEqual(key.frame.minX, 0)
+                    XCTAssertLessThanOrEqual(key.frame.maxX, layout.width)
+                    XCTAssertGreaterThan(key.hitFrame.width, 0)
+                    for other in layout.keys where other.row == key.row && key.frame.midX < other.frame.midX {
+                        XCTAssertLessThanOrEqual(key.hitFrame.maxX, other.hitFrame.minX + 0.01)
+                    }
+                }
+            }
+        }
+    }
+
+    func testSwitchLayoutFromKeyboardAndRememberEachScreen() throws {
+        let prefs = CXLayoutPreferences(defaults: defaults)
+        let target = FixtureTextTarget(text: "we smil")
+        let view = mountedKeyboard(width: 655, posture: .unfoldedTall, target: target)
+        view.orientationOverride = .landscape
+        view.layoutIfNeeded()
+
+        func toggle(_ view: FullKeyboardView, toSplit split: Bool) throws {
+            XCTAssertEqual(view.engine.layout.isSplit, !split)
+            let button = try XCTUnwrap(view.cxToolbar.button(of: .splitKeyboard))
+            XCTAssertEqual(button.accessibilityLabel, split ? "Split keyboard" : "Join keyboard")
+            let point = try center(of: "cx-toolbar-splitKeyboard", in: view)
+            XCTAssertTrue(view.hitTest(point, with: nil) === button)
+            button.sendActions(for: .primaryActionTriggered)
+            view.layoutIfNeeded()
+            XCTAssertEqual(view.engine.layout.isSplit, split)
+            XCTAssertEqual(view.cxToolbar.button(of: .splitKeyboard)?.accessibilityLabel, split ? "Join keyboard" : "Split keyboard")
+            XCTAssertFalse(view.cxToolbarState.trayOpen)
+        }
+
+        attachPicture(of: view, named: "Joined landscape")
+        try toggle(view, toSplit: true)
+        attachPicture(of: view, named: "Split landscape")
+        XCTAssertEqual(prefs.unfoldedMode, .split)
+        XCTAssertEqual(prefs.foldedMode, .automatic)
+        try toggle(view, toSplit: false)
+        XCTAssertTrue(prefs.joinsUnfoldedKeyboard)
+        XCTAssertEqual(target.text, "we smil")
+
+        let cover = mountedKeyboard(width: 528, posture: .cover)
+        cover.orientationOverride = .landscape
+        cover.layoutIfNeeded()
+        try toggle(cover, toSplit: true)
+        attachPicture(of: cover, named: "Split cover landscape")
+        XCTAssertEqual(prefs.foldedMode, .split)
+        XCTAssertEqual(prefs.unfoldedMode, .joined)
+        let inner = mountedKeyboard(width: 951, posture: .unfoldedWide)
+        try toggle(inner, toSplit: true)
+        XCTAssertFalse(prefs.joinsUnfoldedKeyboard)
+        try toggle(inner, toSplit: false)
+        XCTAssertEqual(prefs.foldedMode, .split)
+    }
+
+    func testSwitchAppearsOnlyWhenTwoHalvesFitAndRespectsVisibility() {
+        let view = mountedKeyboard(width: 466, posture: .cover)
+        XCTAssertFalse(view.cxToolbar.actions.contains(.splitKeyboard))
+        view.frame.size.width = 678
+        view.layoutIfNeeded()
+        XCTAssertTrue(view.cxToolbar.actions.contains(.splitKeyboard))
+        view.frame.size.width = 466
+        view.layoutIfNeeded()
+        XCTAssertFalse(view.cxToolbar.actions.contains(.splitKeyboard))
+        XCTAssertFalse(mountedKeyboard(width: 800, posture: .phone).cxToolbar.actions.contains(.splitKeyboard))
+        view.cxLayoutPreferences.hiddenActions = [.splitKeyboard]
+        view.frame.size.width = 678
+        view.syncSettings()
+        view.layoutIfNeeded()
+        XCTAssertFalse(view.cxToolbar.actions.contains(.splitKeyboard))
     }
 
     func testInlineToolsAtDuoInnerWidthOfferMoreForTheRest() throws {

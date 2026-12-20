@@ -5,6 +5,7 @@ import SwiftUI
 /// Everything is saved to the App Group (`CXLayoutPreferences`, `FullKeyboardSettings`) and
 /// the keyboard picks it up on its next settings sync, within a second.
 struct CXLayoutSettings: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = CXLayoutSettingsModel()
 
     var body: some View {
@@ -16,6 +17,9 @@ struct CXLayoutSettings: View {
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Layout")
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model = CXLayoutSettingsModel() }
+        }
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -105,7 +109,7 @@ struct CXLayoutSettings: View {
         } header: {
             Text("Split keyboard (iPhone Duo)")
         } footer: {
-            Text("Automatic splits unfolded and upright, as iOS does. Split also splits the unfolded screen turned, and the folded screen when it's turned sideways. Thumb reach moves the split halves in toward your thumbs.")
+            Text("Tap the keyboard icon in the toolbar to split or join the keys. The cover and inner screens remember your choices separately. Automatic splits only when unfolded and upright. The cover needs landscape for a split. Thumb reach moves the split halves in toward your thumbs.")
         }
     }
 }

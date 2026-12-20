@@ -162,10 +162,43 @@ final class CXLayoutToolbarView: UIView {
         return stack.arrangedSubviews.first { $0.accessibilityIdentifier == id } as? UIButton
     }
 
+    var isSplitKeyboard = false {
+        didSet {
+            if oldValue != isSplitKeyboard, let button = button(of: .splitKeyboard) {
+                updateSplitButton(button)
+            }
+        }
+    }
+
+    // The icon previews the layout a tap will give you.
+    private static let splitIcon = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 16)).image { _ in
+        UIColor.black.set()
+        for x: CGFloat in [0.75, 13.75] {
+            let half = UIBezierPath(roundedRect: CGRect(x: x, y: 1.5, width: 9.5, height: 13), cornerRadius: 2)
+            half.lineWidth = 1.4
+            half.stroke()
+            for y: CGFloat in [4, 7] {
+                for offset: CGFloat in [1.75, 4, 6.25] {
+                    UIBezierPath(roundedRect: CGRect(x: x + offset, y: y, width: 1.5, height: 1.5), cornerRadius: 0.4).fill()
+                }
+            }
+            UIBezierPath(roundedRect: CGRect(x: x + 2, y: 10.5, width: 5.5, height: 1.5), cornerRadius: 0.75).fill()
+        }
+    }.withRenderingMode(.alwaysTemplate)
+
+    private func updateSplitButton(_ button: UIButton) {
+        button.configuration?.image = isSplitKeyboard
+            ? UIImage(systemName: "keyboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17))
+            : Self.splitIcon
+        button.accessibilityLabel = isSplitKeyboard ? String(localized: "Join keyboard") : CXToolbarAction.splitKeyboard.title
+    }
+
     private func button(for action: CXToolbarAction) -> UIButton {
-        control(symbol: action.symbol, label: action.title, id: "cx-toolbar-\(action.rawValue)") { [weak self] in
+        let button = control(symbol: action.symbol, label: action.title, id: "cx-toolbar-\(action.rawValue)") { [weak self] in
             self?.onAction?(action)
         }
+        if action == .splitKeyboard { updateSplitButton(button) }
+        return button
     }
 
     private func control(symbol: String, label: String, id: String, action: @escaping () -> Void) -> UIButton {

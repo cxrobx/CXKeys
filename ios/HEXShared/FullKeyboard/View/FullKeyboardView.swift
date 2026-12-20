@@ -105,6 +105,7 @@ final class FullKeyboardView: UIView {
     /// Settings › Layout › Keep tools beside suggestions.
     var cxToolbarPersistent = true { didSet { if cxToolbarPersistent != oldValue { setNeedsLayout() } } }
     /// The toolbar's placement and tray, see `FullKeyboardView+CXLayout`.
+    var cxLayoutPreferences = CXLayoutPreferences()
     var cxToolbarState = CXToolbarState()
     /// A toolbar button other than Dictate (`CXToolbarAction.rawValue`), for the host.
     var onToolbarAction: ((String) -> Void)?

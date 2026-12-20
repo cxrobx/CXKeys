@@ -39,7 +39,7 @@ extension FullKeyboardView {
     /// one keyboard rather than the split one. The rows keep their heights, so the host is asked
     /// for nothing.
     func syncJoinsUnfoldedKeyboard() {
-        let joins = FullKeyboardSettings().joinsKeyboardWhenUnfolded
+        let joins = cxLayoutPreferences.joinsUnfoldedKeyboard
         guard engine.joinsUnfoldedKeyboard != joins else { return }
         plane.cancelAllTouches()
         dismissStyleMenu()

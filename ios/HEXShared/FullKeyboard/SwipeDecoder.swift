@@ -765,10 +765,10 @@ extension KeyboardLayout {
         if point.x <= split.leftEdge { return point }
         if point.x >= split.rightEdge { return CGPoint(x: point.x - split.shift, y: point.y) }
         let across = (point.x - split.leftEdge) / max(1, split.rightEdge - split.leftEdge)
-        return CGPoint(x: split.leftEdge + across * SplitGeometry.gap, y: point.y)
+        return CGPoint(x: split.leftEdge + across * split.scaledGap, y: point.y)
     }
 
     /// The distance between neighbouring letter keys' centres across: uses characterWidth so
     /// 11-column layouts (German, Spanish, Norwegian, Swedish) and Dvorak match the drawn keys.
-    var swipePitch: CGFloat { isSplit ? SplitGeometry.pitch : characterWidth + metrics.gap }
+    var swipePitch: CGFloat { split?.scaledPitch ?? (characterWidth + metrics.gap) }
 }

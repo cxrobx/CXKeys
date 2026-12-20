@@ -2,6 +2,7 @@ import UIKit
 
 /// The toolbar's placement this layout, its open tray, and what the strip would have without it.
 struct CXToolbarState {
+    var configuredActions: [CXToolbarAction] = []
     /// The strip's own slots, middle and touch frame from the layout, in the strip's
     /// coordinates, before the toolbar takes its end.
     var baseSlots: [CGRect] = []
@@ -15,6 +16,16 @@ struct CXToolbarState {
     var coversStrip = false
 }
 
+private extension KeyboardLayout {
+    var canToggleSplit: Bool {
+        guard metrics.pad == nil, !isNumberPad else { return false }
+        return isSplit || CXLayoutPreferences.splits(
+            posture: posture, orientation: orientation, width: width - 2 * horizontalInset,
+            folded: .split, unfolded: .split
+        )
+    }
+}
+
 /// Settings › Layout (`CXLayoutPreferences`): the toolbar beside the suggestions or in their
 /// place, haptic intensity, and the Duo's split keyboard per posture with its thumb reach.
 @MainActor
@@ -23,6 +34,10 @@ extension FullKeyboardView {
     /// goes for this layout, never moving a key. `bar` is the bar from the keyboard's top to
     /// the strip's bottom, short of the Hex key's cell, without the lift.
     func layoutToolbar(layout: KeyboardLayout, bar: CGRect, lift: CGFloat) {
+        // Re-evaluate after rotation and folding, even when settings haven't changed.
+        cxToolbar.isSplitKeyboard = layout.isSplit
+        let actions = cxToolbarState.configuredActions
+        cxToolbar.setActions(layout.canToggleSplit ? actions : actions.filter { $0 != .splitKeyboard })
         // Clear of the top row's touch band under the strip.
         var classic = bar.intersection(layout.stripFrame)
         if classic.isNull { classic = .zero }
@@ -130,7 +145,23 @@ extension FullKeyboardView {
     func toolbarTapped(_ action: CXToolbarAction) {
         keyFeedback()
         closeToolsTray()
-        if action == .dictate {
+        if action == .splitKeyboard {
+            let layout = engine.layout
+            guard layout.canToggleSplit else { return }
+            let mode: CXKeyboardSplitMode = layout.isSplit ? .joined : .split
+            if layout.posture == .cover {
+                cxLayoutPreferences.foldedMode = mode
+            } else {
+                cxLayoutPreferences.unfoldedMode = mode
+            }
+            engine.performBatchUpdates {
+                syncJoinsUnfoldedKeyboard()
+                syncCXLayout()
+            }
+            layoutIfNeeded()
+            refreshStrip()
+            UIAccessibility.post(notification: .layoutChanged, argument: cxToolbar.button(of: .splitKeyboard))
+        } else if action == .dictate {
             // The same mic action as the Hex key, so dictation behaves exactly as it does there.
             hexKeyHeld(from: "toolbar_dictate")
         } else {
@@ -141,12 +172,12 @@ extension FullKeyboardView {
     /// Called from `syncSettings`: reads the layout preferences and rebuilds the keys only when
     /// a split mode or the thumb reach changed.
     func syncCXLayout() {
-        let prefs = CXLayoutPreferences()
+        let prefs = cxLayoutPreferences
         cxToolbarEnabled = prefs.toolbarEnabled
         cxToolbarPersistent = prefs.toolbarPersistent
         let actions = prefs.visibleActions
-        if actions != cxToolbar.actions {
-            cxToolbar.setActions(actions)
+        if actions != cxToolbarState.configuredActions {
+            cxToolbarState.configuredActions = actions
             // The placement counts the tools.
             setNeedsLayout()
         }

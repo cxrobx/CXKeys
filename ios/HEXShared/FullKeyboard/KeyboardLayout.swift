@@ -917,7 +917,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
     /// A letter key's width on a 10-key row. Shift, delete and the bottom row are sized
     /// from it in every language, as Apple's are.
     var letterWidth: CGFloat {
-        if isSplit { return SplitGeometry.keyWidth }
+        if let split { return SplitGeometry.keyWidth * split.scale }
         if let padLetterWidth { return padLetterWidth }
         return Self.letterWidth(innerWidth: width - 2 * horizontalInset, metrics: metrics)
     }
@@ -932,7 +932,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
     /// The width of this page's character keys: `letterWidth`, or narrower where a row
     /// holds 11 keys (Norwegian letters).
     var characterWidth: CGFloat {
-        if isSplit { return SplitGeometry.keyWidth }
+        if let split { return SplitGeometry.keyWidth * split.scale }
         if let padLetterWidth { return padLetterWidth }
         if layer == .letters, letters == .dvorak {
             return Self.dvorakLetterWidth(innerWidth: width - 2 * horizontalInset, metrics: metrics)
@@ -1384,11 +1384,14 @@ nonisolated struct SplitGeometry: Equatable, Sendable {
     /// The left half's right edge (row 1's last keycap) and the right half's left edge.
     let leftEdge: CGFloat
     let rightEdge: CGFloat
+    let scale: CGFloat
+    var scaledGap: CGFloat { Self.gap * scale }
+    var scaledPitch: CGFloat { Self.pitch * scale }
 
     /// Touches right of this belong to the right half.
     var middle: CGFloat { (leftEdge + rightEdge) / 2 }
     /// How far the right half would move left to sit one gap after the left half.
-    var shift: CGFloat { rightEdge - leftEdge - Self.gap }
+    var shift: CGFloat { rightEdge - leftEdge - scaledGap }
 
     /// One row's keys for each half: an even row splits down the middle, an odd one gives its
     /// middle key to both halves, as Apple's English split keeps G and V on both sides.

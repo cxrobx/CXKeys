@@ -181,6 +181,23 @@ final class CXGIFServiceTests: XCTestCase {
         }
     }
 
+    func testKlipySavedPicksSurviveSearchSuffixAndCanonicalLookup() async throws {
+        let tagged = "happy-cat-7--kABcD1234"
+        let page = try CXGIFService.klipyItems(klipyList([klipyItem(slug: tagged)]), kind: .gif)
+        XCTAssertEqual(page.first?.id, "happy-cat-7")
+        let suite = "CXGIFServiceTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set([tagged, "happy-cat-7"], forKey: "cx.gif.ids.klipy.gif.favorites")
+        let prefs = CXGIFPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.ids(.klipy, .gif, .favorites), ["happy-cat-7"])
+        XCTAssertTrue(prefs.mark(try XCTUnwrap(page.first), in: .favorites).isEmpty)
+        let lookup = Recorder(klipyList([klipyItem(slug: "two--kitten"), klipyItem()]))
+        let saved = try await CXGIFService.resolve(provider: .klipy, kind: .gif,
+            ids: [tagged, "two--kitten", "happy-cat-7"], key: key, transport: lookup.transport)
+        XCTAssertEqual(saved.map(\.id), ["happy-cat-7", "two--kitten"])
+    }
+
     func testResolveKeepsCallerOrderAndDropsInvalidIDs() async throws {
         let recorder = Recorder(giphyList([giphyGIF(id: "bbb"), giphyGIF(id: "aaa")]))
         let items = try await CXGIFService.resolve(provider: .giphy, kind: .gif, ids: ["aaa", "../x", "bbb", "aaa", "zzz"],

@@ -146,7 +146,10 @@ struct CXGIFPreferences {
     }
 
     func ids(_ provider: CXGIFProvider, _ kind: CXGIFKind, _ section: CXGIFSection) -> [String] {
-        defaults.stringArray(forKey: storage(provider, kind, section)) ?? []
+        let saved = defaults.stringArray(forKey: storage(provider, kind, section)) ?? []
+        guard provider == .klipy else { return saved }
+        var seen = Set<String>()
+        return saved.map(CXGIFService.canonicalSlug).filter { seen.insert($0).inserted }
     }
 
     @discardableResult
