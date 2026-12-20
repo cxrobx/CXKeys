@@ -35,7 +35,7 @@ final class KeyboardViewController: UIInputViewController {
             NotificationCenter.default.post(name: onScreenDidChange, object: nil)
         }
     }
-    private static let onScreenDidChange = Notification.Name("anomaly.hex.mobile.keyboard.onScreenDidChange")
+    private static let onScreenDidChange = Notification.Name("com.cx.cxkeys.keyboard.onScreenDidChange")
     private final class WeakInputView {
         weak var view: KeyboardInputView?
         init(_ view: KeyboardInputView) { self.view = view }
@@ -151,6 +151,9 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        #if CX_PERSONAL
+        if hasFullAccess { CXPersonalBridge.readSettings() }
+        #endif
         reportFullAccess(force: true)
         isRetired = false
         autoStartPending = true
@@ -272,6 +275,7 @@ final class KeyboardViewController: UIInputViewController {
         launchWork.forEach { $0.cancel() }
         launchWork = []
         viewModel.dismissDictationBlock()
+        CXTools.dismiss(from: self)
         fullKeyboard?.engine.commitHangulComposition()
         fullKeyboard?.tearDownKeyHaptics()
         barCoreHaptics?.tearDown()
@@ -796,6 +800,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.textDocumentProxy.insertText(" ")
             self?.observeDictationEdits(fromKeys: true)
             self?.typingLog?.context("space")
+            if let self { CXTools.expandIfNeeded(from: self) }
         }
         viewModel.onMoveCursor = { [weak self] offset in
             self?.typingLog?.edit("cursor", [
@@ -897,6 +902,18 @@ final class KeyboardViewController: UIInputViewController {
                 self?.logDictationEdits.didUndo()
             }
             keyboard.onReturnKey = { [weak self] in self?.returnKeyWillInsert() }
+            // Settings › Layout › Toolbar: tool panels from the strip, and snippet expansion
+            // once the space key has typed its space as usual.
+            keyboard.onToolbarAction = { [weak self] action in
+                guard let self else { return }
+                CXTools.present(action, from: self)
+            }
+            keyboard.onSpaceTyped = { [weak self, weak keyboard] in
+                guard let self, let keyboard, !keyboard.routedTarget.isSearching,
+                      CXTools.expandIfNeeded(from: self) else { return }
+                keyboard.engine.forgetTextAroundKeys()
+                keyboard.textDidChange()
+            }
             fullKeyboard = keyboard
             mounted = keyboard
             applyHeight(keyboard.preferredHeight)
@@ -1340,8 +1357,8 @@ final class KeyboardViewController: UIInputViewController {
             let change: String = switch reason {
             case nil: "dictating in the keyboard"
             case .speechModel, .languageUnavailable: "speech model missing here, Dictate says so"
-            case .webCapture: "no WebKit microphone here (Lockdown Mode), Dictate says so with Open Hex"
-            case .memory, .openedHex: "short of memory, Dictate says so with Open Hex"
+            case .webCapture: "no WebKit microphone here (Lockdown Mode), Dictate says so with Open CXKeys"
+            case .memory, .openedHex: "short of memory, Dictate says so with Open CXKeys"
             }
             KeyboardProbeLog.shared.write("\(change) \(KeyboardProbeLog.memory())")
         }

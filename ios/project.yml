@@ -1,7 +1,7 @@
 name: HEXMobile
 options:
   minimumXcodeGenVersion: 2.46.0
-  bundleIdPrefix: anomaly.hex
+  bundleIdPrefix: com.cx
   deploymentTarget:
     iOS: "18.0"
   xcodeVersion: "2660"
@@ -14,11 +14,15 @@ packages:
     traits: []
 settings:
   base:
-    DEVELOPMENT_TEAM: 5NZ4Q7NXJ4
+    DEVELOPMENT_TEAM: ""
     SWIFT_VERSION: 6.0
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(CX_PROFILE)
     # The compiler finds the interface's strings for the String Catalogs (Localizable.xcstrings).
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DEBUG $(CX_PROFILE)
 targets:
   HEXMobile:
     type: application
@@ -27,7 +31,7 @@ targets:
       - HEXMobile
       - HEXShared
       - HEXActivity
-      - path: ../app/AppIcon.icon
+      - path: CXIcon.icon
         buildPhase: resources
     dependencies:
       - package: FluidAudio
@@ -41,7 +45,7 @@ targets:
     info:
       path: HEXMobile/Info.plist
       properties:
-        CFBundleDisplayName: Hex
+        CFBundleDisplayName: CXKeys
         # Send feedback's report key, from the build setting (HEXMobile/Feedback.xcconfig).
         BellhopReportKey: $(BELLHOP_REPORT_KEY)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -49,9 +53,9 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
-            CFBundleURLName: anomaly.hex.mobile.keyboard-session
+            CFBundleURLName: com.cx.cxkeys.keyboard-session
             CFBundleURLSchemes:
-              - hex-dictation
+              - cxkeys-dictation
         # Hex words files (docs/specs/hex-words.md): AirDrop, Files and Open in Hex copy them
         # into Documents/Inbox, and the review sheet reads them (HexInbox).
         CFBundleDocumentTypes:
@@ -71,8 +75,9 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CXKeychainGroup: $(AppIdentifierPrefix)com.cx.cxkeys.shared
+        NSMicrophoneUsageDescription: CXKeys turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
+        NSSpeechRecognitionUsageDescription: CXKeys uses Apple's on-device speech recognition to turn what you say into text. Audio stays on your device.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
@@ -91,16 +96,16 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME: AccentColor
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: CXIcon
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: HEXMobile/HEXMobile.entitlements
+        CODE_SIGN_ENTITLEMENTS: CXSigning/$(CX_PROFILE)HEXMobile.entitlements
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
         OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
         OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys
         PRODUCT_NAME: HEX
     postBuildScripts:
       - name: Audit public privacy boundary
@@ -113,6 +118,7 @@ targets:
       gatherCoverageData: false
       testTargets:
         - HEXMobileTests
+        - CXKeysUITests
   HEXKeyboard:
     type: app-extension
     platform: iOS
@@ -128,9 +134,10 @@ targets:
     info:
       path: HEXKeyboard/Info.plist
       properties:
-        CFBundleDisplayName: Hex Keyboard
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CFBundleDisplayName: CXKeys Keyboard
+        CXKeychainGroup: $(AppIdentifierPrefix)com.cx.cxkeys.shared
+        NSMicrophoneUsageDescription: CXKeys turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
+        NSSpeechRecognitionUsageDescription: CXKeys uses Apple's on-device speech recognition to turn what you say into text. Audio stays on your device.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -144,14 +151,16 @@ targets:
     settings:
       base:
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: HEXKeyboard/HEXKeyboard.entitlements
+        CODE_SIGN_ENTITLEMENTS: CXSigning/$(CX_PROFILE)HEXKeyboard.entitlements
+        OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
+        OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
         COREML_CODEGEN_LANGUAGE: None
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.keyboard
         PRODUCT_NAME: HEXKeyboard
         SKIP_INSTALL: YES
   HEXWidgets:
@@ -164,7 +173,7 @@ targets:
     info:
       path: HEXWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Hex
+        CFBundleDisplayName: CXKeys
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -177,7 +186,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.widgets
         PRODUCT_NAME: HEXWidgets
         SKIP_INSTALL: YES
   HEXMobileTests:
@@ -202,7 +211,7 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.tests
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/HEX.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HEX
   # Internal-only host. Neither public target includes HEXResearch sources or its flag.
   HEXMobileResearch:
@@ -214,7 +223,7 @@ targets:
       - HEXResearch
       - HEXShared
       - HEXActivity
-      - path: ../app/AppIcon.icon
+      - path: CXIcon.icon
         buildPhase: resources
     dependencies:
       - package: FluidAudio
@@ -226,7 +235,7 @@ targets:
     info:
       path: HEXResearch/Info.plist
       properties:
-        CFBundleDisplayName: Hex Research
+        CFBundleDisplayName: CXKeys Research
         # Send feedback's report key, from the build setting (HEXMobile/Feedback.xcconfig).
         BellhopReportKey: $(BELLHOP_REPORT_KEY)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -234,7 +243,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
-            CFBundleURLName: anomaly.hex.mobile.keyboard-session
+            CFBundleURLName: com.cx.cxkeys.keyboard-session
             CFBundleURLSchemes:
               - hex-research-dictation
         # Hex words files (docs/specs/hex-words.md): AirDrop, Files and Open in Hex copy them
@@ -256,8 +265,9 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CXKeychainGroup: $(AppIdentifierPrefix)com.cx.cxkeys.shared
+        NSMicrophoneUsageDescription: CXKeys turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
+        NSSpeechRecognitionUsageDescription: CXKeys uses Apple's on-device speech recognition to turn what you say into text. Audio stays on your device.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
@@ -276,16 +286,16 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME: AccentColor
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: CXIcon
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: HEXMobile/HEXMobile.entitlements
+        CODE_SIGN_ENTITLEMENTS: CXSigning/$(CX_PROFILE)HEXMobile.entitlements
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
         OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
         OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.research
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         PRODUCT_NAME: HEXResearch
         SWIFT_EMIT_LOC_STRINGS: NO
@@ -310,9 +320,10 @@ targets:
     info:
       path: HEXResearchKeyboard/Info.plist
       properties:
-        CFBundleDisplayName: Hex Research Keyboard
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CFBundleDisplayName: CXKeys Research Keyboard
+        CXKeychainGroup: $(AppIdentifierPrefix)com.cx.cxkeys.shared
+        NSMicrophoneUsageDescription: CXKeys turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
+        NSSpeechRecognitionUsageDescription: CXKeys uses Apple's on-device speech recognition to turn what you say into text. Audio stays on your device.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -326,14 +337,16 @@ targets:
     settings:
       base:
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: HEXKeyboard/HEXKeyboard.entitlements
+        CODE_SIGN_ENTITLEMENTS: CXSigning/$(CX_PROFILE)HEXKeyboard.entitlements
+        OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
+        OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
         COREML_CODEGEN_LANGUAGE: None
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.research.keyboard
         PRODUCT_NAME: HEXKeyboardResearch
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         SWIFT_EMIT_LOC_STRINGS: NO
@@ -350,7 +363,7 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.research.tests
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/HEXResearch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HEXResearch
   HEXResearchUITests:
@@ -364,6 +377,18 @@ targets:
       base:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.research.uitests
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         TEST_TARGET_NAME: HEXMobileResearch
+  CXKeysUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [CXKeysUITests]
+    dependencies:
+      - target: HEXMobile
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.uitests
+        TEST_TARGET_NAME: HEXMobile

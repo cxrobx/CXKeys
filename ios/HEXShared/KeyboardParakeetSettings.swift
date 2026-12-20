@@ -56,7 +56,13 @@ nonisolated struct KeyboardParakeetSettings {
     }
 
     var isEnabled: Bool {
-        get { defaults?.object(forKey: Self.enabledKey) as? Bool ?? true }
+        get {
+            #if CX_PERSONAL
+            false // A personal build cannot share model files with the extension.
+            #else
+            defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
+            #endif
+        }
         nonmutating set { defaults?.set(newValue, forKey: Self.enabledKey) }
     }
 
@@ -212,7 +218,7 @@ nonisolated struct KeyboardParakeetNotice {
     static let maximumShowings = 3
     /// Opens Hex as it is, starting nothing (Home when it wasn't running), where the model
     /// downloads by itself on Wi-Fi.
-    static let opensHex = URL(string: "hex-dictation://keyboard")!
+    static let opensHex = URL(string: "cxkeys-dictation://keyboard")!
 
     private let defaults: UserDefaults?
 

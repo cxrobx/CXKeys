@@ -477,7 +477,7 @@ struct MultilingualModelStatus: View {
                             .monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("multilingual-model-status")
-                        Text("Until then, Hex uses its usual model.")
+                        Text("Until then, CXKeys uses its usual model.")
                             .font(.footnote)
                             .foregroundStyle(HexTheme.textMuted)
                             .fixedSize(horizontal: false, vertical: true)

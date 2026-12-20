@@ -96,9 +96,9 @@ final class DictationSSOTTests: XCTestCase {
         }
         XCTAssertNil(KeyboardDictationBlock.resolve(route: .opensHex(nil), language: nil, osMajorVersion: 18))
         XCTAssertEqual(KeyboardDictationBlock.resolve(route: .opensHex(.speechModel), language: nil, osMajorVersion: 27), .speechModel(language: "en-US"))
-        XCTAssertEqual(KeyboardDictationBlock.speechModel(language: "en-US").line, "Download English in Hex to dictate")
+        XCTAssertEqual(KeyboardDictationBlock.speechModel(language: "en-US").line, "Download English in CXKeys to dictate")
         XCTAssertEqual(KeyboardDictationBlock.memory.line, "Not enough memory to dictate here")
-        XCTAssertEqual(KeyboardDictationBlock.setUp.line, "Finish setting up Hex to dictate")
+        XCTAssertEqual(KeyboardDictationBlock.setUp.line, "Finish setting up CXKeys to dictate")
         // Apple has no model for it here: downloading in Hex can't help, so no Open Hex.
         XCTAssertEqual(KeyboardDictationBlock.languageUnavailable(language: "mt-MT").line, "Maltese isn't available on this iPhone yet")
         XCTAssertFalse(KeyboardDictationBlock.languageUnavailable(language: "mt-MT").opensHex)
@@ -127,7 +127,7 @@ final class DictationSSOTTests: XCTestCase {
 
         model.dictateWhereUnavailable()
         model.openHexForDictationBlock()
-        XCTAssertEqual(opened, [model.coldStartURL], "Open Hex records in Hex")
+        XCTAssertEqual(opened, [model.coldStartURL], "Open CXKeys records in CXKeys")
         XCTAssertNil(model.dictationBlock)
 
         // The second failure to get the speech model says so as a tap would; dictating here again puts it away.
@@ -144,7 +144,7 @@ final class DictationSSOTTests: XCTestCase {
     @MainActor
     func testFailedWarmSessionRetriesWarmWithBarAndFullKeyboardParity() {
         let t0 = 40_000.0
-        let errorText = "Hex couldn't start the microphone. Try again."
+        let errorText = "CXKeys couldn't start the microphone. Try again."
         let model = KeyboardViewModel()
         var warmTaps = 0
         var localTaps = 0
@@ -190,7 +190,7 @@ final class DictationSSOTTests: XCTestCase {
     @MainActor
     func testLocalFailureStaysInKeyboardAndOneShotFailureRemainsVisibleInStatusSlot() throws {
         let t0 = 41_000.0
-        let errorText = "Hex couldn't start the microphone. Try again."
+        let errorText = "CXKeys couldn't start the microphone. Try again."
 
         // Local keyboard failure: heartbeat/expiresAt are 0, so route stays inKeyboard and both surfaces show it.
         let localModel = KeyboardViewModel()

@@ -27,9 +27,21 @@ extension KeyboardLayout {
         // field keeps its field-specific punctuation beside space, so its row 1 stays Apple's.
         let punctuation = layer == .letters && letters == .dvorak && dvorakPunctuation
         let punctuationRow = punctuation && field == .text
-        let left = inset + m.side
-        let right = width - inset - m.side
         let p = G.pitch
+        // Settings › Layout › Thumb reach: both halves move in from the sides by the same amount,
+        // up to leaving `SplitGeometry.minimumMiddle` between their widest rows (row 3's letters
+        // start a key and a half in). The outer touch targets still run to the screen's edges.
+        let halfSpan = max(
+            CGFloat(G.halves(rows[0]).left.count),
+            CGFloat(G.halves(rows[1]).left.count) + 0.5,
+            CGFloat(G.halves(rows[2]).left.count) + 1.5
+        ) * p - G.gap
+        let reach = CXLayoutRuntime.thumbInset(
+            reach: CXLayoutRuntime.thumbReach,
+            freeMiddle: width - 2 * (inset + m.side) - 2 * halfSpan
+        )
+        let left = inset + m.side + reach
+        let right = width - inset - m.side - reach
 
         func rowY(_ row: Int) -> CGFloat {
             if row == numberRowIndex { return m.stripArea + m.keysTop }

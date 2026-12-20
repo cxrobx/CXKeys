@@ -70,7 +70,7 @@ final class KeyboardBridgeTests: XCTestCase {
         )
         XCTAssertEqual(model.stagePhase, .transcribing)
         show(recording, at: t0 + 7, on: model)
-        XCTAssertEqual(model.stagePhase, .idle, "the job is over: the Hex key dictates again")
+        XCTAssertEqual(model.stagePhase, .idle, "the job is over: the CXKeys key dictates again")
         XCTAssertNil(model.pendingCommand)
         XCTAssertNil(model.currentSnapshot.jobID)
         XCTAssertFalse(model.isWarmAvailable)
@@ -379,7 +379,7 @@ final class KeyboardBridgeTests: XCTestCase {
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         // A keyboard from before the return-app setting went away may still send `return=`.
         XCTAssertEqual(
-            KeyboardLaunchRequest(url: URL(string: "hex-dictation://keyboard/start?ts=100&return=messages")!),
+            KeyboardLaunchRequest(url: URL(string: "cxkeys-dictation://keyboard/start?ts=100&return=messages")!),
             request
         )
     }
@@ -408,7 +408,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testPasteSettingsLaunchOpensAPageWithoutAHandoff() {
         let request = KeyboardLaunchRequest.pasteSettings
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/paste-settings")
+        XCTAssertEqual(request.url.absoluteString, "cxkeys-dictation://keyboard/paste-settings")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertNil(request.requestedAt)
@@ -418,7 +418,7 @@ final class KeyboardBridgeTests: XCTestCase {
     /// The Hex key menu's Open Hex: Hex at Home, no session started.
     func testHomeLaunchOpensHexAtHomeWithoutAHandoff() {
         let request = KeyboardLaunchRequest.home
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/home")
+        XCTAssertEqual(request.url.absoluteString, "cxkeys-dictation://keyboard/home")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertNil(request.requestedAt)
@@ -427,7 +427,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testTranslationSettingsLaunchOpensAPageWithoutAHandoff() {
         let request = KeyboardLaunchRequest.translationSettings
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/translation")
+        XCTAssertEqual(request.url.absoluteString, "cxkeys-dictation://keyboard/translation")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertFalse(KeyboardLaunchRequest.startSession(requestedAt: nil).opensPage)
@@ -435,7 +435,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testKeyboardSetupLaunchRoundTripsWithoutAHandoff() {
         let request = KeyboardLaunchRequest.setup
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/setup")
+        XCTAssertEqual(request.url.absoluteString, "cxkeys-dictation://keyboard/setup")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertFalse(request.isHandoffExpired(at: 1_000_000))
     }
@@ -572,7 +572,7 @@ final class KeyboardBridgeTests: XCTestCase {
             OnboardingLeft.resolve(modelReady: model, microphoneGranted: mic, keyboardAdded: keyboard, fullAccessOn: fullAccess)
         }
         XCTAssertEqual(left(), .nothing)
-        XCTAssertFalse(left().offersTryAgain, "Hex is ready: nothing to try again")
+        XCTAssertFalse(left().offersTryAgain, "CXKeys is ready: nothing to try again")
         XCTAssertEqual(left(model: false, mic: false), .model)
         XCTAssertFalse(left(model: false).offersTryAgain, "the model's card has its own Try again")
         XCTAssertTrue(left(mic: false).offersTryAgain)
@@ -585,7 +585,7 @@ final class KeyboardBridgeTests: XCTestCase {
         XCTAssertFalse(OnboardingPractice.isDone(text: "S", dictated: false, typedWithHex: 1, fullAccessOn: true), "one letter")
         XCTAssertFalse(OnboardingPractice.isDone(text: "See you", dictated: false, typedWithHex: 2, fullAccessOn: true))
         XCTAssertTrue(OnboardingPractice.isDone(text: "See you at", dictated: false, typedWithHex: 3, fullAccessOn: true))
-        XCTAssertFalse(OnboardingPractice.isDone(text: "See you at ten", dictated: false, typedWithHex: 4, fullAccessOn: false), "not the Hex keyboard")
+        XCTAssertFalse(OnboardingPractice.isDone(text: "See you at ten", dictated: false, typedWithHex: 4, fullAccessOn: false), "not the CXKeys keyboard")
         XCTAssertFalse(OnboardingPractice.isDone(text: "See you at ten", dictated: false, typedWithHex: 0, fullAccessOn: true), "iOS's dictation or another keyboard typed it")
         XCTAssertFalse(OnboardingPractice.isDone(text: "See you at ten", dictated: false, typedWithHex: 2, fullAccessOn: true), "two words from Hex, the rest from elsewhere")
         XCTAssertTrue(OnboardingPractice.isDone(text: "", dictated: true, typedWithHex: 0, fullAccessOn: false), "a dictation arrived")
@@ -620,7 +620,7 @@ final class KeyboardBridgeTests: XCTestCase {
     }
 
     func testKeyboardRecordingLaunchRequiresAJob() {
-        let url = URL(string: "hex-dictation://keyboard/record")!
+        let url = URL(string: "cxkeys-dictation://keyboard/record")!
         XCTAssertNil(KeyboardLaunchRequest(url: url))
     }
 
@@ -1087,7 +1087,7 @@ final class KeyboardBridgeTests: XCTestCase {
         XCTAssertEqual(group.integer(forKey: KeyboardParakeetNotice.shownKey), 0, "not counted where it didn't show")
 
         let view = keyboard(FixtureTextTarget(text: ""))
-        XCTAssertEqual(view.modelNotice, KeyboardStripNotice(title: "New speech model", detail: "Downloads in Hex on Wi-Fi", button: "Open Hex", dismissible: true))
+        XCTAssertEqual(view.modelNotice, KeyboardStripNotice(title: "New speech model", detail: "Downloads in CXKeys on Wi-Fi", button: "Open CXKeys", dismissible: true))
         view.stripView.onOpenNotice?()
         XCTAssertEqual(opened, [KeyboardParakeetNotice.opensHex])
         XCTAssertNil(KeyboardLaunchRequest(url: KeyboardParakeetNotice.opensHex), "Hex opens as it is: no page, no session")
@@ -1116,12 +1116,12 @@ final class KeyboardBridgeTests: XCTestCase {
         let dismiss = try XCTUnwrap(dismissControl(in: view.stripView), "the notice's ✕")
         XCTAssertGreaterThanOrEqual(dismiss.bounds.width, 34)
         XCTAssertGreaterThanOrEqual(dismiss.bounds.height, 28, "a real touch target")
-        let open = try XCTUnwrap(control(in: view.stripView, titled: "Open Hex"))
-        XCTAssertFalse(dismiss.convert(dismiss.bounds, to: view).intersects(open.convert(open.bounds, to: view)), "a miss on ✕ never hits Open Hex")
+        let open = try XCTUnwrap(control(in: view.stripView, titled: "Open CXKeys"))
+        XCTAssertFalse(dismiss.convert(dismiss.bounds, to: view).intersects(open.convert(open.bounds, to: view)), "a miss on ✕ never hits Open CXKeys")
         dismiss.sendActions(for: .touchUpInside)
         XCTAssertNil(view.modelNotice, "gone at once")
         XCTAssertEqual(opened, [], "opens nothing")
-        XCTAssertFalse(group.bool(forKey: KeyboardParakeetNotice.openedKey), "not Open Hex")
+        XCTAssertFalse(group.bool(forKey: KeyboardParakeetNotice.openedKey), "not Open CXKeys")
         XCTAssertEqual(group.integer(forKey: KeyboardParakeetNotice.shownKey), 1, "under three showings")
         let notice = KeyboardParakeetNotice()
         XCTAssertFalse(notice.mayShow(now: Date().addingTimeInterval(86_400)), "not the next day")

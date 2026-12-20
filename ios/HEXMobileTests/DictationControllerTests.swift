@@ -1500,7 +1500,7 @@ final class DictationControllerTests: XCTestCase {
         controller.followDictationLanguageSetting()
         try await settle()
         XCTAssertEqual(preparations, 5, "no change, no preparation")
-        XCTAssertEqual(languages.recentDictationLanguages, ["de-DE", "nb-NO"], "picks in Hex are recents")
+        XCTAssertEqual(languages.recentDictationLanguages, ["de-DE", "nb-NO"], "picks in CXKeys are recents")
     }
 
     /// With English and Spanish on the keyboard, dictation on Automatic and Switch dictation too
@@ -2180,7 +2180,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertTrue(settings.isTurnedOff)
         XCTAssertFalse(
             MultilingualParakeetSettings(defaults: nil).isTurnedOff,
-            "an App Group Hex can't read says nothing about the switch"
+            "an App Group CXKeys can't read says nothing about the switch"
         )
     }
 
@@ -2867,7 +2867,7 @@ final class DictationControllerTests: XCTestCase {
         )
         try await settle()
 
-        let message = "Hex couldn't start the microphone. Try again."
+        let message = "CXKeys couldn't start the microphone. Try again."
         XCTAssertEqual(controller.phase, .failed(message))
         let failed = bridge.snapshot()
         XCTAssertEqual(failed.state, .failed)
@@ -2914,7 +2914,7 @@ final class DictationControllerTests: XCTestCase {
         audio.captureShouldThrow = true
         controller.performPrimaryAction()
         try await settle()
-        XCTAssertEqual(controller.phase, .failed("Hex couldn't start the microphone. Try again."))
+        XCTAssertEqual(controller.phase, .failed("CXKeys couldn't start the microphone. Try again."))
         XCTAssertTrue(controller.isModelReady)
         XCTAssertFalse(controller.primaryActionPreparesModel, "Dictate, not Set up")
 
@@ -2956,7 +2956,7 @@ final class DictationControllerTests: XCTestCase {
         audio.captureShouldThrow = true
         bridge.send(.start, jobID: "busy-mic", style: .polished, sentAt: now)
         try await settle()
-        let message = "Hex couldn't start the microphone. Try again."
+        let message = "CXKeys couldn't start the microphone. Try again."
         XCTAssertEqual(controller.phase, .failed(message))
         let failed = bridge.snapshot()
         XCTAssertEqual(failed.state, .failed)
@@ -3181,7 +3181,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(choice.engine(for: "en-US", appleSpeechPicks: false), .onDeviceRecognizer)
         XCTAssertEqual(
             choice.notice(for: "en-US"),
-            "Not enough memory for the speech model. Hex is using Apple's on-device speech recognition."
+            "Not enough memory for the speech model. CXKeys is using Apple's on-device speech recognition."
         )
         let transcriber = DictationController.transcriberBeforeAppleSpeech(choice: choice, suite: suiteName, resolve: { _ in "en-US" })
         XCTAssertTrue(transcriber is OnDeviceSpeechTranscriber)
@@ -3216,7 +3216,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(controller.phase, .ready)
         XCTAssertEqual(
             controller.languageNotice,
-            "Not enough memory for the speech model. Hex is using Apple's on-device speech recognition."
+            "Not enough memory for the speech model. CXKeys is using Apple's on-device speech recognition."
         )
     }
 
@@ -3298,7 +3298,7 @@ final class DictationControllerTests: XCTestCase {
     func testBeforeIOS26ATranslationWithoutHexsWindowSaysSo() async {
         XCTAssertEqual(DictationTranslator.reason(for: TranslationEngine.NoSession()), .needsHexOpen)
         let failure = TranslationFailure(.needsHexOpen, source: Locale.Language(identifier: "zh"), target: Locale.Language(identifier: "en"))
-        XCTAssertEqual(failure.fix, "iOS 18 translates only with Hex open")
+        XCTAssertEqual(failure.fix, "iOS 18 translates only with CXKeys open")
         XCTAssertLessThanOrEqual(failure.fix.count, 40, "fits the keyboard's second line")
 
         let settings = DictationTranslationSettings(defaults: defaults)
@@ -4242,22 +4242,22 @@ final class SpeechModelInstallTests: XCTestCase {
             settings.clearKeyboardNeedsHex()
             // One failure is no evidence: the keyboard keeps dictating itself.
             let first = SpeechModelNeedsHex.keyboardError(for: error, language: "en-US", settings: settings)
-            XCTAssertEqual(UserFacingError.message(for: first, context: .transcription), "Hex couldn't transcribe that. Try again.")
+            XCTAssertEqual(UserFacingError.message(for: first, context: .transcription), "CXKeys couldn't transcribe that. Try again.")
             XCTAssertFalse(settings.keyboardNeedsHex(), "\(error)")
             // The second in a row hands its dictations to Hex.
             let shown = SpeechModelNeedsHex.keyboardError(for: error, language: "en-US", settings: settings)
             XCTAssertEqual(shown as? SpeechModelNeedsHex, SpeechModelNeedsHex(language: "en-US"), "\(error)")
-            XCTAssertEqual(UserFacingError.message(for: shown, context: .transcription), "Download English in Hex to dictate")
-            XCTAssertTrue(settings.keyboardNeedsHex(), "a dictation tap says so with Open Hex, and Hex downloads it")
+            XCTAssertEqual(UserFacingError.message(for: shown, context: .transcription), "Download English in CXKeys to dictate")
+            XCTAssertTrue(settings.keyboardNeedsHex(), "a dictation tap says so with Open CXKeys, and CXKeys downloads it")
         }
         // Hebrew picked by hand on an English iPhone: the keyboard's install failing names
         // English to try, but Hex set nothing aside, so Hex downloads Hebrew too.
         let hebrew = SpeechModelUnavailable(language: "he-IL", reason: .notOnThisIPhone, fallback: "en-US", automatic: false)
         settings.clearKeyboardNeedsHex()
         let first = SpeechModelNeedsHex.keyboardError(for: hebrew, language: "he-IL", settings: settings)
-        XCTAssertEqual(UserFacingError.message(for: first, context: .transcription), "Hex couldn't transcribe that. Try again.")
+        XCTAssertEqual(UserFacingError.message(for: first, context: .transcription), "CXKeys couldn't transcribe that. Try again.")
         let shown = SpeechModelNeedsHex.keyboardError(for: hebrew, language: "he-IL", settings: settings)
-        XCTAssertEqual(UserFacingError.message(for: shown, context: .transcription), "Download Hebrew in Hex to dictate")
+        XCTAssertEqual(UserFacingError.message(for: shown, context: .transcription), "Download Hebrew in CXKeys to dictate")
         XCTAssertTrue(settings.keyboardNeedsHex())
     }
 

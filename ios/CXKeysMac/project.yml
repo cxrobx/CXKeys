@@ -1,0 +1,45 @@
+name: CXKeysMac
+options:
+  minimumXcodeGenVersion: 2.46.0
+  bundleIdPrefix: com.cx
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: 6.0
+targets:
+  CXKeysMac:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+      - path: ../HEXMobile/CXSyncEngine.swift
+    settings:
+      base:
+        PRODUCT_NAME: CXKeys
+        PRODUCT_BUNDLE_IDENTIFIER: com.cx.cxkeys.mac
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: CXKeysMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: CXKeys
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+  CXSyncEngineTests:
+    type: tool
+    platform: macOS
+    sources:
+      - Tests
+      - path: ../HEXMobile/CXSyncEngine.swift
+    settings:
+      base:
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  CXKeysMac:
+    build:
+      targets:
+        CXKeysMac: all
+    run:
+      config: Debug

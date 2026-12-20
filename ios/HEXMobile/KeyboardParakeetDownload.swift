@@ -598,7 +598,7 @@ struct KeyboardParakeetStatus: View {
         case .notEnglish:
             String(localized: "Only for English dictation.")
         case .keyboardNotMeasured:
-            String(localized: "Downloads after you first use the Hex keyboard.")
+            String(localized: "Downloads after you first use the CXKeys keyboard.")
         case .keyboardTooSmall:
             String(localized: "This iPhone's keyboard doesn't have the memory for it, so it uses Apple's speech recognition.")
         case .notOnWiFi:

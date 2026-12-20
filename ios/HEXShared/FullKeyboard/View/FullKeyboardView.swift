@@ -92,6 +92,17 @@ final class FullKeyboardView: UIView {
         }
     }
     private var keyTicks = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(.light))
+    /// Settings › Layout › Haptic intensity (0...1); nil keeps Strength's own intensity.
+    var hapticIntensityOverride: CGFloat?
+    /// Settings › Layout › Toolbar: shown in the strip's place while the strip is idle.
+    let cxToolbar = CXLayoutToolbarView()
+    /// Whether the strip has nothing of its own to show, so the toolbar may take its place.
+    var stripIsIdle = false
+    var cxToolbarEnabled = true
+    /// A toolbar button other than Dictate (`CXToolbarAction.rawValue`), for the host.
+    var onToolbarAction: ((String) -> Void)?
+    /// After the space key typed its space, for the host's snippet expansion.
+    var onSpaceTyped: (() -> Void)?
     /// Settings › Labs › Steadier key haptics (on by default): drives key ticks directly
     /// through `CHHapticEngine` instead of `keyTicks`.
     var usesCoreHapticsKeyTicks = true
@@ -205,6 +216,10 @@ final class FullKeyboardView: UIView {
         addSubview(stripView)
         addSubview(plane)
         addSubview(selectionStrip)
+        // Above the key plane, which spans the strip too, so the toolbar's buttons get the taps.
+        cxToolbar.isHidden = true
+        cxToolbar.onAction = { [weak self] action in self?.toolbarTapped(action) }
+        addSubview(cxToolbar)
         addSubview(hexKey)
         addSubview(globeButton)
         addSubview(callout)
@@ -295,6 +310,7 @@ final class FullKeyboardView: UIView {
         engine.trackpadSelectionState.onHaptic = { [weak self] event in self?.trackpadHaptics.handle(event) }
         engine.trackpadSelectionState.onMovementKeepWarm = { [weak self] time in self?.trackpadHaptics.keepWarmDuringMovement(at: time) }
         engine.onChange = { [weak self] in self?.engineChanged() }
+        engine.onSpaceTyped = { [weak self] in self?.onSpaceTyped?() }
         engine.onEdit = { [weak self] in
             guard let self else { return }
             if self.routedTarget.isSearching {
@@ -765,6 +781,11 @@ final class FullKeyboardView: UIView {
                 : CGRect(x: bar.minX, y: bar.minY, width: trailingEnd - bar.minX, height: bar.height)
         }
         stripView.barTouchFrame = bar.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY)
+        // Clear of the top row's touch band under the strip.
+        var toolbarFrame = bar.offsetBy(dx: 0, dy: lift).intersection(stripView.frame)
+        toolbarFrame.size.height = max(0, toolbarFrame.height - KeyboardLayout.stripTouchBand)
+        cxToolbar.frame = toolbarFrame
+        refreshToolbar()
 
         hexKey.cornerRadius = layout.metrics.cornerRadius
         if let hex = layout.key(.hex) {
@@ -950,6 +971,12 @@ final class FullKeyboardView: UIView {
             notice: dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice ?? modelNotice,
             showsClipboardHistory: showsClipboardHistoryInStrip
         )
+        let selectingText = engine.target.selectedText?.isEmpty == false
+        let betweenWords = fieldIsEmpty || suggestions.allSatisfy { $0.kind == .nextWord }
+        stripIsIdle = !isSensitiveClipboardField && (selectingText || (betweenWords && lastDictation == nil && clipboardOffer == nil))
+            && status == nil && !(showsFullAccessHint && !model.hasFullAccess)
+            && (dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice ?? modelNotice) == nil
+        refreshToolbar()
     }
 
     private struct StripEmojiCacheKey: Equatable {
@@ -965,7 +992,7 @@ final class FullKeyboardView: UIView {
     /// Hex, and ✕.
     var dictationBlockNotice: KeyboardStripNotice? {
         guard model.hasFullAccess, let block = model.dictationBlock else { return nil }
-        return KeyboardStripNotice(title: block.line, detail: "", button: block.opensHex ? String(localized: "Open Hex") : "", dismissible: true)
+        return KeyboardStripNotice(title: block.line, detail: "", button: block.opensHex ? String(localized: "Open CXKeys") : "", dismissible: true)
     }
 
     /// The notice's ✕ puts away the notice that shows.
@@ -988,7 +1015,7 @@ final class FullKeyboardView: UIView {
     /// the fix, and Open Hex, which opens Settings › Dictation.
     private var translationNotice: KeyboardStripNotice? {
         guard model.hasFullAccess, let note = model.translationNote else { return nil }
-        return KeyboardStripNotice(title: TranslationFailure.note, detail: note.fix, button: String(localized: "Open Hex"), dismissible: true)
+        return KeyboardStripNotice(title: TranslationFailure.note, detail: note.fix, button: String(localized: "Open CXKeys"), dismissible: true)
     }
 
     func refreshRecordingPanel() {
@@ -1119,9 +1146,14 @@ final class FullKeyboardView: UIView {
         playInputClick()
         if allowsHaptics() {
             if usesCoreHapticsKeyTicks {
-                activeCoreHapticsTicks().tick(strength: hapticStrength)
+                // Haptic intensity scales Strength's tap; Strong's profile is full intensity.
+                if let intensity = hapticIntensityOverride {
+                    activeCoreHapticsTicks().tick(strength: .strong, scale: Float(intensity))
+                } else {
+                    activeCoreHapticsTicks().tick(strength: hapticStrength)
+                }
             } else {
-                keyTicks.impactOccurred(intensity: Self.keyTickIntensity(hapticStrength))
+                keyTicks.impactOccurred(intensity: hapticIntensityOverride ?? Self.keyTickIntensity(hapticStrength))
                 keyTicks.prepare()
             }
         }

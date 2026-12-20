@@ -53,6 +53,7 @@ struct ContentView: View {
     @State private var settingsPath = SettingsSnapshotFixture.initialPath
     /// Settings › Dictation opened from the speech model card: it starts at that card's row.
     @State private var dictationOpensAtSpeechModel = false
+    @State private var showTools = false
     @State private var showAcknowledgements = false
     /// What's new, open over Home: once after an update (WhatsNew), or from its row.
     @State private var whatsNew: WhatsNewRelease?
@@ -179,7 +180,7 @@ struct ContentView: View {
     private var standaloneView: some View {
         NavigationStack(path: $settingsPath) {
             homeView
-                .navigationTitle("Hex")
+                .navigationTitle("CXKeys")
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: SettingsPage.self) { page in
                     settingsPage(page)
@@ -373,6 +374,13 @@ struct ContentView: View {
     private var homeLinksColumn: some View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsCard {
+                Button { showTools = true } label: {
+                    SettingsLinkLabel(title: "Keyboard tools", icon: "keyboard.badge.ellipsis")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("cx.tools")
+                .sheet(isPresented: $showTools) { CXSettings() }
+                SettingsDivider(leading: 50)
                 ForEach(Array(SettingsPage.allCases.enumerated()), id: \.element) { index, page in
                     if index > 0 {
                         SettingsDivider(leading: 50)
@@ -416,48 +424,13 @@ struct ContentView: View {
                 }
             }
 
-            // The privacy policy link App Review 5.1.1(i) asks for, with support and the
-            // licence notices.
             SettingsCard {
                 Button {
-                    SafariSheet.present(HexLinks.privacyPolicy)
+                    SafariSheet.present(URL(string: "https://github.com/cxrobx/CXKeys")!)
                 } label: {
-                    SettingsLinkLabel(title: String(localized: "Privacy policy"), icon: "hand.raised", trailingIcon: "arrow.up.right")
+                    SettingsLinkLabel(title: "CXKeys source code", icon: "chevron.left.forwardslash.chevron.right", trailingIcon: "arrow.up.right")
                 }
                 .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    SafariSheet.present(HexLinks.support)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Support"), icon: "questionmark.circle", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                // Absent in a build without a report key (FeedbackRow).
-                FeedbackRow(screen: "Home", dictation: dictation, divider: true)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    openURL(HexLinks.appStoreReview)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Rate Hex on the App Store"), icon: "star", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                // Desktop Hex, beside the App Store row, so iPhone users find the Mac,
-                // Windows and Linux app and its Meetings.
-                Button {
-                    openURL(HexLinks.site)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Hex for Mac, Windows & Linux"), icon: "desktopcomputer", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
                 SettingsDivider(leading: 50)
 
                 Button {
@@ -504,7 +477,7 @@ struct ContentView: View {
                 color: showRecordingPill ? HexTheme.warmPearl : HexTheme.textBase
             )
 
-            Text("Hex")
+            Text("CXKeys")
                 .font(.title3.weight(.semibold))
                 .tracking(-0.2)
                 .foregroundStyle(HexTheme.textBase)
@@ -770,7 +743,7 @@ struct ContentView: View {
                             color: showRecordingControls ? HexTheme.warmPearl : HexTheme.textBase
                         )
 
-                        Text("Hex")
+                        Text("CXKeys")
                             .font(.title3.weight(.semibold))
                             .tracking(-0.2)
                             .foregroundStyle(HexTheme.textBase)

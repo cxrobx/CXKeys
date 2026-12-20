@@ -4,16 +4,16 @@ import WidgetKit
 
 @available(iOS 18.0, *)
 struct HexDictationControl: ControlWidget {
-    static let kind = "anomaly.hex.mobile.control.dictate"
+    static let kind = "com.cx.cxkeys.control.dictate"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: ToggleHexControlIntent()) {
                 Label("Dictate", systemImage: "mic.fill")
-                Text("Hex")
+                Text("CXKeys")
             }
         }
-        .displayName("Dictate with Hex")
+        .displayName("Dictate with CXKeys")
         .description("Starts or finishes on-device dictation and copies the text.")
     }
 }

@@ -12,8 +12,21 @@ struct HEXMobileApp: App {
     @State private var homeRequests = 0
 
     init() {
+        #if CX_PERSONAL
+        CXPersonalBridge.readClips()
+        CXPersonalBridge.receiveReport()
+        #endif
         TypingLogSettings().turnOffOnce()
         #if DEBUG
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
+            let store = CXLibraryStore()
+            if store.snippets().isEmpty {
+                store.saveSnippets([CXSnippet(trigger: ";demo", body: "Review this change on {date}", folder: "Projects")])
+            }
+            return
+        }
+        #endif
         FullKeyboardSettings().applyLaunchArguments()
         TypingLogSettings().applyLaunchArguments()
         HinglishSettings().applyLaunchArguments()
@@ -29,6 +42,7 @@ struct HEXMobileApp: App {
         #endif
         KeyboardParakeetSettings().forgetUnavailableWithoutReason()
         HexInbox.sweep()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { CXSync.start() }
     }
 
     private static var initialOpenedFromKeyboard: Bool {
@@ -71,7 +85,9 @@ struct HEXMobileApp: App {
                 Color.clear
             } else {
                 #if DEBUG
-                if Self.hasDebugSnapshotScene {
+                if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
+                    CXSettings()
+                } else if Self.hasDebugSnapshotScene {
                     debugSnapshotView
                 } else {
                     mainWindowContent
@@ -123,6 +139,14 @@ struct HEXMobileApp: App {
             dictation.handleKeyboardLaunch(request)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            #if CX_PERSONAL
+            if phase == .active {
+                CXPersonalBridge.readClips()
+                CXPersonalBridge.receiveReport()
+            } else {
+                CXPersonalBridge.publishSettings()
+            }
+            #endif
             if phase == .background {
                 // The next open counts as plain again unless a link comes with it.
                 WhatsNew.openedByLink = false

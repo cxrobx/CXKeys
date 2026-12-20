@@ -1,3 +1,11 @@
+# CXKeys
+
+An iPhone keyboard and Mac companion based on Hex. [Setup and build instructions](ios/docs/cxkeys.md) · [iPhone source](ios) · [Mac companion](ios/CXKeysMac)
+
+CXKeys adds a customizable toolbar, snippet expansion, saved clips, quicklinks, GIF search, writing commands, translation, Duo layout controls and optional iCloud sync. The upstream desktop project follows below.
+
+---
+
 # Hex
 
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-g-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-g-light-20.svg" height="20" /></picture></a>

@@ -261,6 +261,8 @@ final class FullKeyboardEngine {
     var onSelectionStep: (() -> Void)?
     /// Called just before the return key types its line break, so a send can be noticed.
     var onReturn: (() -> Void)?
+    /// After the space key has typed (or swallowed) its space: the host's snippet expansion.
+    var onSpaceTyped: (() -> Void)?
     /// Called when the emoji key is let go.
     var onEmojiKey: (() -> Void)?
     /// The iPad's hide-keyboard key was let go on.
@@ -1310,6 +1312,8 @@ final class FullKeyboardEngine {
 
     /// `point` is where the space bar was tapped, as on the unsplit keyboard.
     private func typeSpace(at point: CGPoint? = nil) {
+        // Every path below has finished its own insertion by the time this runs.
+        defer { onSpaceTyped?() }
         spaceDecodeUs = 0
         commitHangulComposition()
         // Space never autocorrects a swiped word: it is a reading, not a typo.

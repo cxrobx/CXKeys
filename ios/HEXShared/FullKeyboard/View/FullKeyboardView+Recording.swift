@@ -42,6 +42,7 @@ extension FullKeyboardView {
                 // Masked away, the words would still take touches.
                 guard let self, self.showsRecording else { return }
                 self.stripView.isHidden = true
+                self.refreshToolbar()
             })
             StripMotion.animate(StripMotion.settle, fresh: fresh) { panel.setControls(shown: true) }
             StripMotion.animate(StripMotion.settleExit, {
@@ -68,6 +69,7 @@ extension FullKeyboardView {
                 return
             }
             stripView.isHidden = false
+            refreshToolbar()
             stripView.alpha = 1
             let fresh = beginReveal(panel)
             if fresh {

@@ -61,14 +61,16 @@ final class CoreHapticsKeyTickDriver {
 
     /// Plays the prebuilt transient tap for `strength`, lazily starting or rebuilding the
     /// engine once if iOS stopped or reset it.
-    func tick(strength: KeyHapticStrength) {
+    /// `scale` (0...1) scales the tap through the player's intensity control, for
+    /// Settings › Layout › Haptic intensity; 1 leaves the strength's profile as it was.
+    func tick(strength: KeyHapticStrength, scale: Float = 1) {
         guard supportsHaptics else { return }
-        if playIfReady(strength: strength) { return }
+        if playIfReady(strength: strength, scale: scale) { return }
 
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastFailureAt >= Self.failureCooldown else { return }
         tearDown()
-        if !playIfReady(strength: strength) {
+        if !playIfReady(strength: strength, scale: scale) {
             lastFailureAt = now
             tearDown()
         }
@@ -84,7 +86,7 @@ final class CoreHapticsKeyTickDriver {
         needsRebuild = false
     }
 
-    private func playIfReady(strength: KeyHapticStrength) -> Bool {
+    private func playIfReady(strength: KeyHapticStrength, scale: Float = 1) -> Bool {
         guard ensureReady(), let engine else { return false }
         if needsStart {
             do {
@@ -97,6 +99,9 @@ final class CoreHapticsKeyTickDriver {
         }
         guard let player = players[strength] else { return false }
         do {
+            // Sent every tick: the control sticks to the player, so a scale back at 1 resets it.
+            let control = CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: min(1, max(0, scale)), relativeTime: 0)
+            try player.sendParameters([control], atTime: CHHapticTimeImmediate)
             try player.start(atTime: CHHapticTimeImmediate)
             return true
         } catch {

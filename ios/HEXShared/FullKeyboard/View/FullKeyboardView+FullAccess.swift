@@ -116,8 +116,8 @@ extension FullKeyboardView {
         guard showsModelNotice, !isDictating else { return nil }
         return KeyboardStripNotice(
             title: String(localized: "New speech model"),
-            detail: String(localized: "Downloads in Hex on Wi-Fi"),
-            button: String(localized: "Open Hex"),
+            detail: String(localized: "Downloads in CXKeys on Wi-Fi"),
+            button: String(localized: "Open CXKeys"),
             dismissible: true
         )
     }

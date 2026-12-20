@@ -70,7 +70,7 @@ final class KeyboardCaptureAvailabilityTests: XCTestCase {
         let block = KeyboardDictationBlock.resolve(route: .opensHex(.webCapture), language: "en-US", osMajorVersion: 27)
         XCTAssertEqual(block, .webCapture)
         XCTAssertEqual(block?.line, "Lockdown Mode blocks dictation in the keyboard")
-        XCTAssertEqual(block?.opensHex, true, "dictation in Hex works, so the line offers it")
+        XCTAssertEqual(block?.opensHex, true, "dictation in CXKeys works, so the line offers it")
         let route = DictationRoute.resolve(
             hasFullAccess: true, isModelInstalled: true, isWarmAvailable: false, localAvailable: false,
             opensHexReason: selfDictation.handoffReason(osMajorVersion: 27, now: Date(), includeRecentHandoff: false)

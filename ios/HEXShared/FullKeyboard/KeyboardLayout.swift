@@ -736,7 +736,9 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
         }
         let rowsField: KeyboardFieldKind = field.isNumberPad && metrics.pad == nil ? .text : field
         padLetterWidth = nil
-        if posture.splitsKeyboard, orientation == .portrait, !joinsUnfoldedKeyboard {
+        // Settings › Layout › Folded / Unfolded (CXLayoutRuntime): Apple's rule, split unfolded
+        // upright, unless a posture's mode asks otherwise.
+        if CXLayoutRuntime.splits(posture: posture, orientation: orientation, width: innerWidth, joinsUnfolded: joinsUnfoldedKeyboard) {
             let built = Self.buildSplitKeys(
                 width: width,
                 metrics: metrics,
@@ -1372,6 +1374,8 @@ nonisolated struct SplitGeometry: Equatable, Sendable {
     static let layerSwitchWidth: CGFloat = 66.7
     static let smallKeyWidth: CGFloat = 40.7
     static let returnWidth: CGFloat = 66
+    /// The narrowest middle Settings › Layout › Thumb reach closes the halves to.
+    static let minimumMiddle: CGFloat = 24
     /// How far left of the right half's first key the strip starts (Apple's first prediction).
     static let stripLead: CGFloat = 38.3
 

@@ -1,0 +1,163 @@
+import SwiftUI
+
+/// Settings › Layout: the keyboard toolbar's buttons (shown, hidden, order), the key theme,
+/// key haptic intensity, and the Duo's split keyboard folded and unfolded with thumb reach.
+/// Everything is saved to the App Group (`CXLayoutPreferences`, `FullKeyboardSettings`) and
+/// the keyboard picks it up on its next settings sync, within a second.
+struct CXLayoutSettings: View {
+    @State private var model = CXLayoutSettingsModel()
+
+    var body: some View {
+        Form {
+            toolbarSection
+            themeSection
+            hapticsSection
+            duoSection
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Layout")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var toolbarSection: some View {
+        Section {
+            Toggle("Show toolbar", isOn: $model.toolbarEnabled)
+            ForEach(model.order) { action in
+                HStack(spacing: 12) {
+                    Image(systemName: action.symbol)
+                        .frame(width: 24)
+                        .foregroundStyle(model.hidden.contains(action) ? .secondary : .primary)
+                    Text(action.title)
+                        .foregroundStyle(model.hidden.contains(action) ? .secondary : .primary)
+                    Spacer()
+                    Toggle(action.title, isOn: model.visibility(of: action))
+                        .labelsHidden()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .onMove { model.move(from: $0, to: $1) }
+            .deleteDisabled(true)
+            .disabled(!model.toolbarEnabled)
+        } header: {
+            Text("Toolbar")
+        } footer: {
+            Text("The toolbar takes the suggestion bar's place while you're not typing a word. Drag to reorder; switch a tool off to hide it.")
+        }
+    }
+
+    private var themeSection: some View {
+        Section("Theme") {
+            Picker("Key colors", selection: $model.theme) {
+                ForEach(KeyboardTheme.allCases, id: \.self) { theme in
+                    Text(theme.name).tag(theme)
+                }
+            }
+        }
+    }
+
+    private var hapticsSection: some View {
+        Section {
+            Toggle("Custom intensity", isOn: $model.customHaptics)
+            if model.customHaptics {
+                HStack(spacing: 12) {
+                    Image(systemName: "iphone.radiowaves.left.and.right")
+                        .foregroundStyle(.secondary)
+                        .imageScale(.small)
+                    Slider(value: $model.hapticIntensity, in: 0.1...1)
+                        .accessibilityLabel("Haptic intensity")
+                        .accessibilityValue(Text(model.hapticIntensity, format: .percent.precision(.fractionLength(0))))
+                    Image(systemName: "iphone.radiowaves.left.and.right")
+                        .foregroundStyle(.secondary)
+                        .imageScale(.large)
+                }
+            }
+        } header: {
+            Text("Haptics")
+        } footer: {
+            Text("Off follows Keyboard › Strength. Haptics still need Keyboard › Haptics on.")
+        }
+    }
+
+    private var duoSection: some View {
+        Section {
+            Picker("Folded", selection: $model.foldedMode) {
+                ForEach(CXKeyboardSplitMode.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Unfolded", selection: $model.unfoldedMode) {
+                ForEach(CXKeyboardSplitMode.allCases) { Text($0.title).tag($0) }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Thumb reach")
+                Slider(value: $model.thumbReach, in: 0...1) {
+                    Text("Thumb reach")
+                } minimumValueLabel: {
+                    Text("Edges").font(.caption).foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Text("Center").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Split keyboard (iPhone Duo)")
+        } footer: {
+            Text("Automatic splits unfolded and upright, as iOS does. Split also splits the unfolded screen turned, and the folded screen when it's turned sideways. Thumb reach moves the split halves in toward your thumbs.")
+        }
+    }
+}
+
+/// The screen's state, written straight through to the App Group on every change.
+@MainActor
+@Observable
+final class CXLayoutSettingsModel {
+    private let prefs: CXLayoutPreferences
+    private let keyboard: FullKeyboardSettings
+
+    var toolbarEnabled: Bool { didSet { prefs.toolbarEnabled = toolbarEnabled } }
+    private(set) var order: [CXToolbarAction]
+    private(set) var hidden: Set<CXToolbarAction>
+    var theme: KeyboardTheme {
+        didSet {
+            keyboard.keyboardTheme = theme
+            keyboard.keyboardThemesEnabled = theme != .automatic
+        }
+    }
+    var customHaptics: Bool {
+        didSet { prefs.hapticIntensity = customHaptics ? hapticIntensity : nil }
+    }
+    var hapticIntensity: Double {
+        didSet { if customHaptics { prefs.hapticIntensity = hapticIntensity } }
+    }
+    var foldedMode: CXKeyboardSplitMode { didSet { prefs.foldedMode = foldedMode } }
+    var unfoldedMode: CXKeyboardSplitMode { didSet { prefs.unfoldedMode = unfoldedMode } }
+    var thumbReach: Double { didSet { prefs.thumbReach = thumbReach } }
+
+    init(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) {
+        let prefs = CXLayoutPreferences(defaults: defaults)
+        let keyboard = FullKeyboardSettings(defaults: defaults)
+        self.prefs = prefs
+        self.keyboard = keyboard
+        toolbarEnabled = prefs.toolbarEnabled
+        order = prefs.toolbarOrder
+        hidden = prefs.hiddenActions
+        theme = keyboard.effectiveKeyboardTheme
+        customHaptics = prefs.hapticIntensity != nil
+        hapticIntensity = prefs.hapticIntensity ?? 0.6
+        foldedMode = prefs.foldedMode
+        unfoldedMode = prefs.unfoldedMode
+        thumbReach = prefs.thumbReach
+    }
+
+    func visibility(of action: CXToolbarAction) -> Binding<Bool> {
+        Binding(
+            get: { !self.hidden.contains(action) },
+            set: { shown in
+                if shown { self.hidden.remove(action) } else { self.hidden.insert(action) }
+                self.prefs.hiddenActions = self.hidden
+            }
+        )
+    }
+
+    func move(from source: IndexSet, to destination: Int) {
+        order.move(fromOffsets: source, toOffset: destination)
+        prefs.toolbarOrder = order
+    }
+}

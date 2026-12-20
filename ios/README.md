@@ -1,4 +1,6 @@
-# Hex for iPhone
+# CXKeys for iPhone
+
+See the [CXKeys guide](docs/cxkeys.md) for setup, keyboard tools, privacy, the Mac companion and signing profiles. The remaining documentation describes the underlying Hex engine.
 
 **Status:** Internal TestFlight app (`HEXMobile`), custom keyboard extension
 (`HEXKeyboard`), and Live Activity + Control Center widget extension
@@ -6,7 +8,7 @@
 (`SpeechTranscriber`, or `DictationTranscriber` for the languages it lacks),
 FluidAudio Parakeet V2 (iOS 18+, English), and `SFSpeechRecognizer` before
 iOS 26. The keyboard dictates by itself on iOS 26+ (in-keyboard dictation), or
-over the shared App Group (`group.anomaly.hex.mobile`) in a warm session.
+over the shared App Group (`group.com.cx.cxkeys`) in a warm session.
 Audio never leaves the iPhone, and Hex removes each capture's file after
 inference, cancellation, or failure.
 

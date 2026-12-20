@@ -147,6 +147,11 @@ nonisolated struct AdaptiveTouchGeometry: Equatable, Sendable {
         let punctuation = layout.hasDvorakPunctuationRow ? "dvorakPunctuation|" : ""
         let insetBucket = layout.horizontalInset > 0 ? "inset\(Int((layout.horizontalInset / 10).rounded()))|" : ""
         var signature = "\(layout.posture)|\(layout.orientation)|\(layout.isSplit)|\(layout.hexPlacement)|\(Int((layout.width / 10).rounded()))|\(rowsSig)|\(punctuation)\(insetBucket)"
+        // Settings › Layout › Thumb reach moves split keys, so each reach keeps its own centres;
+        // reach 0 keeps the signature (and any saved profile) it always had.
+        if let split = layout.split, CXLayoutRuntime.thumbReach > 0 {
+            signature += "reach\(Int((split.leftEdge / 10).rounded()))|"
+        }
         let midline = layout.split?.middle ?? layout.touchAreaFrame.midX
 
         for key in layout.keys where !key.isNumberRow {
