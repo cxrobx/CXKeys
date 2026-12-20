@@ -95,6 +95,14 @@ struct HEXMobileApp: App {
                     CXSettings()
                 } else if ProcessInfo.processInfo.arguments.contains("--cx-proofread-fixture") {
                     CXProofreadFixture()
+                } else if ProcessInfo.processInfo.arguments.contains("--cx-gif-fixture") {
+                    GeometryReader { bounds in
+                        let width = ProcessInfo.processInfo.environment["CX_GIF_WIDTH"].flatMap { Double($0) } ?? bounds.size.width
+                        CXGIFPane.fixture()
+                            .frame(width: width, height: 235)
+                            .scaleEffect(min(1, bounds.size.width / width))
+                            .position(x: bounds.size.width / 2, y: bounds.size.height / 2)
+                    }
                 } else if Self.hasDebugSnapshotScene {
                     debugSnapshotView
                 } else {

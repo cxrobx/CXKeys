@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 @testable import HEX
 
@@ -18,5 +19,60 @@ final class CXGIFTests: XCTestCase {
             XCTAssertTrue(try CXGIFSearch.results(Data(fixture.replacingOccurrences(of: from, with: to).utf8)).isEmpty)
         }
         XCTAssertThrowsError(try CXGIFSearch.results(Data(#"{"error":{"code":"busy"}}"#.utf8)))
+    }
+}
+
+extension CXGIFTests {
+    @MainActor
+    func testPreviewAdvancesWithOriginalTimingAndLoops() async throws {
+        let data = CXGIFSample.data()
+        let decoder = try await CXGIFDecoder(data: data)
+        let first = try await decoder.next()
+        let second = try await decoder.next()
+        let loop = try await decoder.next()
+        XCTAssertEqual(first.delay, 0.32, accuracy: 0.001)
+        XCTAssertEqual(second.delay, 0.52, accuracy: 0.001)
+        XCTAssertEqual(loop.delay, first.delay)
+        XCTAssertLessThanOrEqual(first.image.width, CXGIFDecoder.maxPixels)
+        XCTAssertLessThanOrEqual(first.image.height, CXGIFDecoder.maxPixels)
+        let a = try XCTUnwrap(first.image.dataProvider?.data) as Data
+        let b = try XCTUnwrap(second.image.dataProvider?.data) as Data
+        let c = try XCTUnwrap(loop.image.dataProvider?.data) as Data
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a, c)
+    }
+
+    @MainActor
+    func testInvalidPreviewsAreRejected() async {
+        for bytes in [Data("GIF8".utf8), CXGIFSample.data(frames: 1), CXGIFSample.data(size: 1601),
+                      Data(repeating: 0, count: CXGIFDecoder.maxBytes + 1)] {
+            do {
+                _ = try await CXGIFDecoder(data: bytes)
+                XCTFail("Invalid image passed")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .cannotDecodeContentData)
+            }
+        }
+    }
+
+    @MainActor
+    func testLargePreviewBuffersStayBoundedOnWideStrip() async throws {
+        let data = CXGIFSample.data(size: 640, frames: 24)
+        var cards = [CXGIFDecoder]()
+        for _ in 0..<8 { cards.append(try await CXGIFDecoder(data: data)) }
+        XCTAssertGreaterThan(cards[0].bufferedBytes, 0)
+        XCTAssertLessThanOrEqual(cards.reduce(0) { $0 + $1.bufferedBytes }, 18 * 1024 * 1024)
+        let paused = try await CXGIFDecoder(data: data, playing: false)
+        XCTAssertEqual(paused.bufferedBytes, 0)
+        var images = [CGImage]()
+        for _ in 0..<48 {
+            images.removeAll(keepingCapacity: true)
+            for decoder in cards {
+                let frame = try await decoder.next()
+                images.append(frame.image)
+            }
+            let bytes = images.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+            XCTAssertLessThanOrEqual(bytes, 2 * 1024 * 1024)
+        }
     }
 }

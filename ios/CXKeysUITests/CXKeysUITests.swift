@@ -94,6 +94,78 @@ final class CXKeysUITests: XCTestCase {
         XCTAssertTrue(tools.firstMatch.waitForExistence(timeout: 3))
     }
 
+    func testGIFPlaybackAndPause() async throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-gif-fixture"]
+        app.launch()
+        defer { app.terminate() }
+        let tile = app.buttons["Copy GIF, Sample 0"].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 8))
+        let pause = app.buttons["Pause GIFs"]
+        let play = app.buttons["Play GIFs"]
+        if play.exists { play.tap() }
+        XCTAssertTrue(pause.waitForExistence(timeout: 3))
+
+        // Check actual pixels. A timer or a new frame index alone doesn't prove SwiftUI drew it.
+        func redFrame(_ button: XCUIElement) throws -> Bool {
+            let image = try XCTUnwrap(button.screenshot().image.cgImage)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let space = CGColorSpaceCreateDeviceRGB()
+            return try pixel.withUnsafeMutableBytes { bytes in
+                let ctx = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                    bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                XCTAssertGreaterThan(abs(Int(bytes[0]) - Int(bytes[2])), 100)
+                return bytes[0] > bytes[2]
+            }
+        }
+        func verifyMovement(_ tile: XCUIElement) async throws {
+            XCTAssertTrue(tile.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+            let first = try redFrame(tile)
+            for _ in 0..<6 {
+                try await Task.sleep(for: .milliseconds(145))
+                if try redFrame(tile) != first { return }
+            }
+            XCTFail("The preview stayed on one frame")
+        }
+        try await verifyMovement(tile)
+        pause.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 3))
+        let held = try redFrame(tile)
+        for _ in 0..<5 {
+            try await Task.sleep(for: .milliseconds(145))
+            XCTAssertEqual(try redFrame(tile), held)
+        }
+        play.tap()
+        try await verifyMovement(tile)
+        let strip = app.scrollViews["cx.gif.results"]
+        let last = app.buttons["Copy GIF, Sample 9"].firstMatch
+        for _ in 0..<3 {
+            strip.swipeLeft(velocity: .fast)
+            if last.exists && last.isEnabled && strip.frame.contains(last.frame) { break }
+        }
+        try await verifyMovement(last)
+        for _ in 0..<3 {
+            strip.swipeRight(velocity: .fast)
+            if tile.exists && tile.isEnabled && strip.frame.contains(tile.frame) { break }
+        }
+        try await verifyMovement(tile)
+
+        // Lay out the unmodified strip at the other keyboard widths. Sample a
+        // fully visible tile near the far edge without scrolling to it.
+        for (width, index) in [(390, 1), (669, 3), (951, 6)] {
+            app.terminate()
+            app.launchEnvironment["CX_GIF_WIDTH"] = String(width)
+            app.launch()
+            let edge = app.buttons["Copy GIF, Sample \(index)"].firstMatch
+            XCTAssertTrue(edge.waitForExistence(timeout: 8))
+            if play.exists { play.tap() }
+            try await verifyMovement(edge)
+        }
+    }
+
     func testTools() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

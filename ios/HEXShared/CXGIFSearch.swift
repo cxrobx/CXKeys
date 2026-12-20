@@ -36,7 +36,7 @@ enum CXGIFSearch {
             guard let image = page.imageinfo?.first, image.mime == "image/gif",
                   image.url.scheme == "https", image.url.host == "upload.wikimedia.org",
                   image.descriptionurl.scheme == "https", image.descriptionurl.host == "commons.wikimedia.org",
-                  (image.duration ?? 0) > 0, (1...3_000_000).contains(image.size),
+                  (image.duration ?? 0) > 0, (1...CXGIFDecoder.maxBytes).contains(image.size),
                   (1...1600).contains(image.width), (1...1600).contains(image.height)
             else { return nil }
             return Result(url: image.url, source: image.descriptionurl,
