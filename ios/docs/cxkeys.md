@@ -12,6 +12,12 @@ CXKeys is an independent iPhone keyboard fork of [Hex](https://github.com/anomal
 6. To find GIFs, select a query of up to 60 characters or choose a suggested topic. Tap the topic to send it to Wikimedia Commons. Tap a still preview to copy the animated file and paste it into the receiving app. Share link also offers the file page with licensing and attribution information. Results are limited to small animations.
 7. To share the library with your Mac, turn on **Mac and iCloud** on iPhone and **Settings** in the Mac app, using the same iCloud account. Reopen the iPhone app after editing clips on the keyboard. Saved clips need a separate opt-in on both devices.
 
+## Parakeet Ultra
+
+Open CXKeys after upgrading from the personal build. The App Group build imports missing preferences and library entries once and selects **Parakeet Ultra** if there is no prior shared model choice. In **Settings → Dictation**, enable **Speech model in keyboard** and choose **Parakeet Ultra** for 25 languages or **Parakeet V2** for English. The app and keyboard share one download. If the model is missing, open CXKeys on Wi-Fi to let it download.
+
+Allow Full Access, open the keyboard in a text field and leave it visible during the first compilation. Return to Dictation settings to check for **Ready in the keyboard**. Apple Speech covers preparation, unsupported languages and low memory. Turn off the separate Labs two-language mode to use Ultra for multilingual dictation. An authenticated writing endpoint may need its token saved again because the App Group build uses a different Keychain group.
+
 ## Data and providers
 
 Audio processing stays on device. The keyboard uses Apple Intelligence when available and Apple Translation for installed language pairs. In Automatic mode a configured HTTPS endpoint can receive selected text and instructions when the device model is unavailable. Choose **On this iPhone** to keep writing local. To use a Mac or cloud model, enter the HTTPS base URL (including the API path, usually `/v1`) and model of an OpenAI-compatible chat completions server. Use a private, authenticated endpoint. Tokens are bound to the configured URL in the device Keychain. Test endpoint uses a fixed sample sentence. CXKeys does not install or expose a model server.

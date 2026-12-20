@@ -28,6 +28,24 @@ nonisolated enum CXPersonalBridge {
              "app.microphoneAllowed"].contains(key)
     }
 
+    /// Build 2 used the host's private defaults. Import user choices before the first
+    /// dictation controller is created. Never replay old session, permission or load state.
+    static func migratePreferences(_ local: [String: Any], into shared: UserDefaults) {
+        let marker = "cx.migratedPersonalPreferences"
+        guard !shared.bool(forKey: marker) else { return }
+        for (key, value) in local where isPreference(key) || key == "cx.clips" {
+            guard key != "app.microphoneAllowed",
+                  key != MultilingualParakeetSettings.enabledKey,
+                  !key.hasPrefix(KeyboardParakeetSettings.enabledKey + "."),
+                  shared.object(forKey: key) == nil else { continue }
+            shared.set(value, forKey: key)
+        }
+        if shared.object(forKey: MultilingualParakeetSettings.enabledKey) == nil {
+            MultilingualParakeetSettings(defaults: shared).isEnabled = true
+        }
+        shared.set(true, forKey: marker)
+    }
+
     #if CX_PERSONAL
     private static func query(_ name: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

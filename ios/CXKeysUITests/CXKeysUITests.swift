@@ -2,6 +2,27 @@ import XCTest
 
 @MainActor
 final class CXKeysUITests: XCTestCase {
+    #if !CX_PERSONAL
+    func testInstalledUltraModelPicker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--snap-state", "settings-dictation-model-multilingual-ready"]
+        app.launch()
+        defer { app.terminate() }
+        let ultra = app.buttons["Parakeet Ultra"].firstMatch
+        XCTAssertTrue(app.staticTexts["Dictation"].firstMatch.waitForExistence(timeout: 8) || ultra.exists)
+        for _ in 0..<7 where !ultra.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(ultra.isHittable)
+        XCTAssertTrue(app.buttons["Parakeet V2"].firstMatch.exists)
+        let detail = app.staticTexts["speech-model-choice-detail"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 3))
+        XCTAssertTrue(detail.label.contains("Installed on this iPhone"), detail.label)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Ultra model picker"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    #endif
+
     func testTools() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

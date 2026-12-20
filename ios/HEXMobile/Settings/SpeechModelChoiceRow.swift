@@ -13,8 +13,8 @@ enum SpeechModelChoice: String, CaseIterable, Hashable {
 
     var label: String {
         switch self {
-        case .english: String(localized: "English")
-        case .multilingual: String(localized: "Multilingual")
+        case .english: "Parakeet V2"
+        case .multilingual: "Parakeet Ultra"
         }
     }
 
@@ -24,9 +24,13 @@ enum SpeechModelChoice: String, CaseIterable, Hashable {
     var detail: String {
         switch self {
         case .english:
-            String(localized: "A \(KeyboardParakeetDownload.format(KeyboardParakeetDownload.bytes)) download on Wi-Fi")
+            KeyboardParakeetDownload.shared.isDownloaded
+                ? String(localized: "English. Installed on this iPhone.")
+                : String(localized: "English. A \(KeyboardParakeetDownload.format(KeyboardParakeetDownload.bytes)) download on Wi-Fi.")
         case .multilingual:
-            String(localized: "25 European languages, even mixed in one sentence. A \(ParakeetUltraTranscriber.downloadSize) download on Wi-Fi.")
+            ParakeetUltraModel.isDownloaded()
+                ? String(localized: "Installed on this iPhone. Supports 25 languages, even mixed in one sentence.")
+                : String(localized: "25 languages, even mixed in one sentence. A \(ParakeetUltraTranscriber.downloadSize) download on Wi-Fi.")
         }
     }
 

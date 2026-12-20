@@ -4,7 +4,7 @@ import UIKit
 @main
 struct HEXMobileApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var dictation = DictationController.shared
+    @State private var dictation: DictationController
     @State private var openedFromKeyboard = Self.initialOpenedFromKeyboard
     @State private var showSetup = SettingsSnapshotFixture.showsSetupSheet
     @State private var openPage: SettingsPage?
@@ -15,7 +15,13 @@ struct HEXMobileApp: App {
         #if CX_PERSONAL
         CXPersonalBridge.readClips()
         CXPersonalBridge.receiveReport()
+        #else
+        if let id = Bundle.main.bundleIdentifier, let shared = KeyboardBridge.sharedDefaults {
+            let local = UserDefaults.standard.persistentDomain(forName: id) ?? [:]
+            CXPersonalBridge.migratePreferences(local, into: shared)
+        }
         #endif
+        _dictation = State(initialValue: DictationController.shared)
         TypingLogSettings().turnOffOnce()
         #if DEBUG
         #if targetEnvironment(simulator)
