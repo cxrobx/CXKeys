@@ -161,9 +161,6 @@ extension FullKeyboardView {
             layoutIfNeeded()
             refreshStrip()
             UIAccessibility.post(notification: .layoutChanged, argument: cxToolbar.button(of: .splitKeyboard))
-        } else if action == .dictate {
-            // The same mic action as the Hex key, so dictation behaves exactly as it does there.
-            hexKeyHeld(from: "toolbar_dictate")
         } else {
             onToolbarAction?(action.rawValue)
         }

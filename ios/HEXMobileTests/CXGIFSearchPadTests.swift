@@ -11,6 +11,12 @@ final class CXGIFSearchPadTests: XCTestCase {
         XCTAssertEqual(Input.clamped(String(repeating: "x", count: 80)).count, 60)
     }
 
+    func testLibraryDraftCanGrowBeyondSearchLimit() {
+        let body = String(repeating: "é", count: 2047)
+        XCTAssertEqual(Input.inserting("ab", into: body, maximum: 2048), body + "a")
+        XCTAssertEqual(Input.inserting("a", into: body, maximum: 2047), body)
+    }
+
     func testSpaceNeverLeadsOrDoubles() {
         XCTAssertEqual(Input.spacing(""), "")
         XCTAssertEqual(Input.spacing("cat"), "cat ")

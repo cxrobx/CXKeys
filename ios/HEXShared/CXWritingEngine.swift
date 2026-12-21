@@ -255,10 +255,11 @@ nonisolated enum CXWritingEngine {
     // MARK: Typed translation
 
     /// Apple's Translation framework on iOS 26 (on-device, language pack required), then the
-    /// writing model as a fallback.
+    /// writing model as a fallback. `source` nil detects the language from the text.
     @MainActor
     static func translate(
         _ text: String,
+        from source: String? = nil,
         to target: String,
         config: CXWritingProviderConfig,
         fullAccess: Bool
@@ -266,19 +267,22 @@ nonisolated enum CXWritingEngine {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CXWritingError.emptyText }
         let targetLanguage = Locale.Language(identifier: target)
-        if #available(iOS 26.0, *), let source = DictationTranslator.detectedLanguage(of: trimmed) {
-            if source.languageCode == targetLanguage.languageCode { return trimmed }
+        if #available(iOS 26.0, *),
+           let sourceLanguage = source.map({ Locale.Language(identifier: $0) }) ?? DictationTranslator.detectedLanguage(of: trimmed) {
+            if sourceLanguage.languageCode == targetLanguage.languageCode { return trimmed }
             let engine = TranslationEngine.apple
-            if await engine.status(source, targetLanguage) == .installed,
-               let translated = try? await engine.translate(trimmed, source, targetLanguage),
+            if await engine.status(sourceLanguage, targetLanguage) == .installed,
+               let translated = try? await engine.translate(trimmed, sourceLanguage, targetLanguage),
                !translated.isEmpty {
                 return translated
             }
         }
-        let name = Locale(identifier: "en").localizedString(forIdentifier: target) ?? target
+        let english = Locale(identifier: "en")
+        let name = english.localizedString(forIdentifier: target) ?? target
+        let sourceName = source.map { english.localizedString(forIdentifier: $0) ?? $0 }
         do {
             return try await run(
-                instructions: CXWritingPrompt.translateInstructions(to: name),
+                instructions: CXWritingPrompt.translateInstructions(to: name, from: sourceName),
                 text: trimmed, config: config, fullAccess: fullAccess
             )
         } catch CXWritingError.noEngine {

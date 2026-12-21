@@ -207,6 +207,89 @@ final class CXKeysUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Copy GIF, Sample 1"].firstMatch.waitForExistence(timeout: 3))
     }
 
+    func testCreateSearchAndInsertSnippetWithoutChangingDraft() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-panel-fixture"]
+        app.launchEnvironment = ["CX_WIDTH": "390", "CX_EMPTY": "1"]
+        app.launch()
+        defer { app.terminate() }
+        let type = app.buttons["cx.library.snippet.type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 6))
+        recordGIFScreen(app, "Empty snippets")
+        type.tap()
+        func key(_ name: String) {
+            let key = app.descendants(matching: .any)["cx.gif.key." + name].firstMatch
+            XCTAssertTrue(key.waitForExistence(timeout: 4))
+            key.tap()
+        }
+        key("h")
+        key("i")
+        key("search")
+        key("search")
+        let card = app.buttons["cx.library.snippet.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        app.buttons["cx.library.snippet.search"].tap()
+        key("h")
+        recordGIFScreen(app, "Find snippet")
+        key("search")
+        XCTAssertEqual(app.staticTexts["cx.result"].label, "Draft")
+        card.tap()
+        XCTAssertEqual(app.staticTexts["cx.result"].label, "hi")
+    }
+
+    func testToolTabsAtCoverAndInnerWidths() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-panel-fixture"]
+        for (width, height) in [(320, 205), (452, 285), (655, 205), (801, 285)] {
+            app.launchEnvironment = ["CX_WIDTH": String(width), "CX_HEIGHT": String(height),
+                                     "CX_LIGHT": width == 452 || width == 655 ? "1" : "0"]
+            app.launch()
+            let card = app.buttons["cx.library.snippet.card"].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 6))
+            XCTAssertTrue(card.isHittable)
+            recordGIFScreen(app, "Snippets-\(width)")
+            app.buttons["cx.tool.links"].tap()
+            let tile = app.buttons["cx.library.link.tile"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: 3))
+            XCTAssertTrue(tile.isHittable)
+            recordGIFScreen(app, "Quicklinks-\(width)")
+            app.buttons["cx.tool.clipboard"].tap()
+            let row = app.buttons["cx.library.clip.row"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 3))
+            XCTAssertTrue(row.isHittable)
+            recordGIFScreen(app, "Clipboard-\(width)")
+            if width == 452 {
+                row.swipeRight()
+                // A partial swipe exposes Pin. A full swipe may already have applied it.
+                let pin = app.buttons["Pin"].firstMatch
+                if pin.waitForExistence(timeout: 1), pin.isHittable { pin.tap() }
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pinned clip'")).firstMatch.waitForExistence(timeout: 3))
+            }
+            app.buttons["cx.tool.close"].tap()
+            XCTAssertEqual(app.staticTexts["cx.result"].label, "Closed")
+            app.terminate()
+        }
+    }
+
+    func testCompactWritingSurface() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-panel-fixture"]
+        app.launchEnvironment = ["CX_TOOL": "ai", "CX_WIDTH": "320", "CX_HEIGHT": "205",
+                                 "CX_SELECTION": "I saw a apple and the the pear."]
+        app.launch()
+        defer { app.terminate() }
+        let check = app.buttons["Proofread offline"]
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        check.tap()
+        XCTAssertTrue(app.buttons["cx.proofread.issue.0"].firstMatch.waitForExistence(timeout: 3))
+        recordGIFScreen(app, "Compact review")
+        app.buttons["Apply"].tap()
+        XCTAssertEqual(app.staticTexts["cx.result"].label, "I saw an apple and the pear.")
+    }
+
     func testTools() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

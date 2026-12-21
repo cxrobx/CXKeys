@@ -112,8 +112,10 @@ struct CXLibraryStore: @unchecked Sendable {
     @discardableResult
     func addClip(_ text: String) -> [CXClip] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return clips() }
-        var list = clips().filter { $0.text != text }
-        list.insert(CXClip(text: text), at: 0)
+        var list = clips()
+        let clip = list.first(where: { $0.text == text }) ?? CXClip(text: text)
+        list.removeAll { $0.text == text }
+        list.insert(clip, at: 0)
         saveClips(list)
         return clips()
     }
@@ -126,6 +128,7 @@ struct CXLibraryStore: @unchecked Sendable {
 
     func clearClips() {
         defaults?.removeObject(forKey: Self.clipsKey)
+        CXLibraryPins(store: self).clear()
         #if CX_PERSONAL
         if defaults === KeyboardBridge.sharedDefaults { CXPersonalBridge.write(Data("[]".utf8), to: "clips") }
         #endif

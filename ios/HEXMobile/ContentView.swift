@@ -375,7 +375,15 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsCard {
                 Button { showTools = true } label: {
-                    SettingsLinkLabel(title: "Keyboard tools", icon: "keyboard.badge.ellipsis")
+                    HStack(spacing: 8) {
+                        CXSettingsRowLabel(title: "Keyboard tools", detail: "Library, writing, GIFs and layout",
+                                           tool: .ai, symbol: "keyboard.fill", split: .snippets)
+                        Image(systemName: "chevron.right")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(HexTheme.textMuted)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("cx.tools")

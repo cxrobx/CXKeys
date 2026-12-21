@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// One button on the full keyboard's toolbar. The raw value is the ID handed to
-/// `CXTools.present(_:from:)`; dictation and split layout are handled locally.
+/// `CXTools.present(_:from:)`; split layout is handled locally.
 nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
     case splitKeyboard
     case ai
@@ -11,7 +11,6 @@ nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
     case links
     case gif
     case translate
-    case dictate
 
     var id: String { rawValue }
 
@@ -24,7 +23,6 @@ nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
         case .links: String(localized: "Links")
         case .gif: String(localized: "GIF")
         case .translate: String(localized: "Translate")
-        case .dictate: String(localized: "Dictate")
         }
     }
 
@@ -38,7 +36,6 @@ nonisolated enum CXToolbarAction: String, CaseIterable, Sendable, Identifiable {
         case .links: "link"
         case .gif: "photo.on.rectangle.angled"
         case .translate: "character.bubble"
-        case .dictate: "mic"
         }
     }
 }

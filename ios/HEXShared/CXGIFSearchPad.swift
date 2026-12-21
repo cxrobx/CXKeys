@@ -28,9 +28,9 @@ enum CXGIFSearchPadInput {
         var span: CGFloat { width + lead + trail }
     }
 
-    static func inserting(_ string: String, into text: String) -> String {
-        let room = limit - text.count
-        guard room > 0, !string.isEmpty else { return clamped(text) }
+    static func inserting(_ string: String, into text: String, maximum: Int = limit) -> String {
+        let room = maximum - text.count
+        guard room > 0, !string.isEmpty else { return text }
         return text + string.prefix(room)
     }
 
@@ -118,19 +118,23 @@ struct CXGIFSearchPad: View {
     let suggestions: [String]
     let submit: (String) -> Void
     let cancel: () -> Void
+    let editorTitle: String?
+    private var maximum: Int { editorTitle == nil ? Input.limit : 2048 }
 
     init(
         text: Binding<String>,
         placeholder: String,
         suggestions: [String],
         submit: @escaping (String) -> Void,
-        cancel: @escaping () -> Void
+        cancel: @escaping () -> Void,
+        editorTitle: String? = nil
     ) {
         _text = text
         self.placeholder = placeholder
         self.suggestions = suggestions
         self.submit = submit
         self.cancel = cancel
+        self.editorTitle = editorTitle
     }
 
     typealias Input = CXGIFSearchPadInput
@@ -147,7 +151,7 @@ struct CXGIFSearchPad: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let m = Metrics(size: proxy.size)
+            let m = Metrics(size: proxy.size, editor: editorTitle != nil)
             VStack(spacing: 0) {
                 header(m)
                     .frame(height: m.headerHeight)
@@ -179,9 +183,12 @@ struct CXGIFSearchPad: View {
             .frame(maxHeight: .infinity, alignment: .top)
         } else {
             HStack(spacing: 8) {
-                field(m)
-                    .frame(width: m.compactFieldWidth)
-                suggestionStrip(m)
+                if editorTitle == nil {
+                    field(m).frame(width: m.compactFieldWidth)
+                    suggestionStrip(m)
+                } else {
+                    field(m)
+                }
                 cancelButton(m)
             }
             .padding(.horizontal, m.side)
@@ -192,7 +199,7 @@ struct CXGIFSearchPad: View {
 
     private func field(_ m: Metrics) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: editorTitle == nil || placeholder.hasPrefix("Search") ? "magnifyingglass" : "pencil")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.accent)
                 .accessibilityHidden(true)
@@ -215,10 +222,10 @@ struct CXGIFSearchPad: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if text.count >= Input.limit - 10 {
-                Text("\(text.count)/\(Input.limit)")
+            if text.count >= maximum - 10 {
+                Text("\(text.count)/\(maximum)")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(text.count >= Input.limit ? Palette.violet : palette.muted)
+                    .foregroundStyle(text.count >= maximum ? Palette.violet : palette.muted)
                     .accessibilityHidden(true)
             }
             if !text.isEmpty {
@@ -252,7 +259,7 @@ struct CXGIFSearchPad: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(placeholder)
         .accessibilityValue(text)
-        .accessibilityAddTraits(.isSearchField)
+        .accessibilityAddTraits(editorTitle == nil ? .isSearchField : [])
         .accessibilityIdentifier("cx.gif.field")
     }
 
@@ -399,9 +406,12 @@ struct CXGIFSearchPad: View {
                 .foregroundStyle(palette.muted)
         case .search:
             HStack(spacing: 5) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: m.functionSize - 1, weight: .bold))
-                Text("Search")
+                if editorTitle == nil {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: m.functionSize - 1, weight: .bold))
+                }
+                Text(editorTitle ?? "Search")
+                    .lineLimit(1).minimumScaleFactor(0.7)
                     .font(.system(size: m.functionSize, weight: .semibold))
             }
             .foregroundStyle(canSearch ? Color.white : palette.ink.opacity(0.28))
@@ -444,7 +454,7 @@ struct CXGIFSearchPad: View {
     private func press(_ key: Input.Key) {
         switch key {
         case let .character(c):
-            text = Input.inserting(displayed(c), into: text)
+            text = Input.inserting(displayed(c), into: text, maximum: maximum)
             if shift == .once { shift = .off }
         case .shift:
             let now = Date()
@@ -461,11 +471,11 @@ struct CXGIFSearchPad: View {
             deleteOnce(word: false)
             return
         case .space:
-            text = Input.spacing(text)
+            text = editorTitle == nil ? Input.spacing(text) : Input.inserting(" ", into: text, maximum: maximum)
             if plane != .letters { plane = .letters }
         case .search:
             guard let query = Input.submission(text) else { return }
-            submit(query)
+            submit(editorTitle == nil ? query : text)
         }
         tick &+= 1
     }
@@ -486,7 +496,7 @@ struct CXGIFSearchPad: View {
         case let .plane(target):
             target == .letters ? "Letters" : (target == .numbers ? "Numbers" : "Symbols")
         case .space: "Space"
-        case .search: "Search"
+        case .search: editorTitle ?? "Search"
         }
     }
 
@@ -523,10 +533,10 @@ private extension CXGIFSearchPad {
         let functionSize: CGFloat
         let compactFieldWidth: CGFloat
 
-        init(size: CGSize) {
+        init(size: CGSize, editor: Bool) {
             width = max(size.width, 1)
             height = max(size.height, 1)
-            tall = height >= 240
+            tall = !editor && height >= 240
             side = min(max(width * 0.02, 6), 12)
             headerTop = tall ? 8 : 6
             headerGap = tall ? 5 : 0

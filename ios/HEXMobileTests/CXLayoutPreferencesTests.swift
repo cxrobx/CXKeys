@@ -29,8 +29,9 @@ final class CXLayoutPreferencesTests: XCTestCase {
     }
 
     func testOrderDropsUnknownAndDuplicateIDsAndAppendsNewActions() {
-        defaults.set(["gif", "nope", "ai", "gif"], forKey: CXLayoutPreferences.Key.toolbarOrder)
+        defaults.set(["dictate", "gif", "nope", "ai", "gif"], forKey: CXLayoutPreferences.Key.toolbarOrder)
         let order = CXLayoutPreferences(defaults: defaults).toolbarOrder
+        XCTAssertFalse(order.contains { $0.rawValue == "dictate" })
         XCTAssertEqual(Array(order.prefix(3)), [.splitKeyboard, .gif, .ai])
         XCTAssertEqual(Set(order), Set(CXToolbarAction.allCases))
         XCTAssertEqual(order.count, CXToolbarAction.allCases.count)
@@ -38,13 +39,13 @@ final class CXLayoutPreferencesTests: XCTestCase {
 
     func testHiddenActionsLeaveTheToolbar() {
         let prefs = CXLayoutPreferences(defaults: defaults)
-        prefs.toolbarOrder = [.translate, .ai, .clipboard, .snippets, .links, .gif, .dictate]
+        prefs.toolbarOrder = [.translate, .ai, .clipboard, .snippets, .links, .gif]
         prefs.hiddenActions = [.ai, .gif, .splitKeyboard]
-        XCTAssertEqual(prefs.visibleActions, [.translate, .clipboard, .snippets, .links, .dictate])
+        XCTAssertEqual(prefs.visibleActions, [.translate, .clipboard, .snippets, .links])
     }
 
     func testToolbarIDsMatchCXToolsContract() {
-        let ids = Set(CXToolbarAction.allCases.filter { $0 != .dictate && $0 != .splitKeyboard }.map(\.rawValue))
+        let ids = Set(CXToolbarAction.allCases.filter { $0 != .splitKeyboard }.map(\.rawValue))
         XCTAssertEqual(ids, ["ai", "clipboard", "snippets", "links", "gif", "translate"])
     }
 

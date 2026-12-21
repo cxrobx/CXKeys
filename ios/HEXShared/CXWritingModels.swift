@@ -222,8 +222,9 @@ nonisolated enum CXWritingPrompt {
         "\(systemPreamble)\n\nTask: \(command.prompt)"
     }
 
-    static func translateInstructions(to languageName: String) -> String {
-        "\(systemPreamble)\n\nTask: Translate the text into \(languageName). Keep names, formatting, and tone."
+    static func translateInstructions(to languageName: String, from sourceName: String? = nil) -> String {
+        let from = sourceName.map { " from \($0)" } ?? ""
+        return "\(systemPreamble)\n\nTask: Translate the text\(from) into \(languageName). Keep names, formatting, and tone."
     }
 
     /// Strips wrappers models add despite being told not to.

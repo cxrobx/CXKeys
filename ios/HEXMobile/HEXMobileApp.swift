@@ -26,6 +26,7 @@ struct HEXMobileApp: App {
         TypingLogSettings().turnOffOnce()
         #if DEBUG
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") { return }
         if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
             let store = CXLibraryStore()
             if store.snippets().isEmpty {
@@ -92,7 +93,9 @@ struct HEXMobileApp: App {
                 Color.clear
             } else {
                 #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
+                if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") {
+                    CXToolPanelFixture()
+                } else if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
                     CXSettings()
                 } else if ProcessInfo.processInfo.arguments.contains("--cx-proofread-fixture") {
                     CXProofreadFixture()
@@ -188,6 +191,48 @@ struct HEXMobileApp: App {
 }
 
 #if DEBUG
+/// Exercise the production surfaces with a private, resettable library.
+private struct CXToolPanelFixture: View {
+    let env = ProcessInfo.processInfo.environment
+    let store: CXLibraryStore
+    @State private var result = "Draft"
+
+    init() {
+        let name = "cx.tools.fixture"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let library = CXLibraryStore(defaults: defaults)
+        store = library
+        if env["CX_EMPTY"] != "1" {
+            library.saveSnippets([
+                CXSnippet(trigger: ";eta", body: "I'll be there in ten minutes.", folder: "Personal"),
+                CXSnippet(trigger: ";notes", body: "Here are the notes from our call.", folder: "Work"),
+                CXSnippet(trigger: ";thanks", body: "Thanks for the quick reply!", folder: "Work"),
+                CXSnippet(trigger: ";date", body: "Last updated on {date}.", folder: "Work")
+            ])
+        }
+        library.saveLinks([CXLink(title: "Portfolio", url: "https://example.com/work"),
+                           CXLink(title: "Projects", url: "https://github.com")])
+        library.saveClips([CXClip(text: "Let's meet tomorrow morning."), CXClip(text: "Studio B, second floor")])
+    }
+
+    var body: some View {
+        GeometryReader { bounds in
+            let width = env["CX_WIDTH"].flatMap(Double.init) ?? 390
+            VStack(spacing: 16) {
+                Text(result).accessibilityIdentifier("cx.result")
+                CXToolPanel(action: env["CX_TOOL"] ?? "snippets", fullAccess: true,
+                            selection: env["CX_SELECTION"] ?? "", store: store, open: { _ in },
+                            insert: { result = $0; return true }, close: { result = "Closed" })
+                    .frame(width: width, height: env["CX_HEIGHT"].flatMap(Double.init) ?? 285)
+                    .environment(\.colorScheme, env["CX_LIGHT"] == "1" ? .light : .dark)
+            }
+            .scaleEffect(min(1, bounds.size.width / width))
+            .position(x: bounds.size.width / 2, y: bounds.size.height / 2)
+        }
+    }
+}
+
 /// Exercise the same keyboard panel without a host selection or Full Access.
 private struct CXProofreadFixture: View {
     @State private var draft = "I saw a apple and the the pear."

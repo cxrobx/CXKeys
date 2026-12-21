@@ -86,6 +86,7 @@ struct CXGIFSettings: View {
             }
         }
         .navigationTitle("GIF search")
+        .cxSettingsTint(.gif)
         .onAppear(perform: reload)
         .sheet(item: $editing, onDismiss: reload) { provider in
             CXGIFConnection(provider: provider, connected: configured.contains(provider))

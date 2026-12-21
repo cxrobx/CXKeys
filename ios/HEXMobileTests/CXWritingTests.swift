@@ -111,4 +111,65 @@ final class CXWritingTests: XCTestCase {
                                      .emptyResponse, .translationUnavailable]
         for error in all { XCTAssertFalse(error.message.contains("http"), error.message) }
     }
+
+    // MARK: Compare, swap and translate prompt
+
+    func testDiffRejoinsToBothSidesAndMarksChangedWords() throws {
+        let old = "hey can u send me the file tmrw thx"
+        let new = "Hey, can you send me the file tomorrow? Thanks."
+        let segments = try XCTUnwrap(CXWritingDiff.segments(from: old, to: new))
+        XCTAssertEqual(segments.filter { $0.kind != .added }.map(\.text).joined(), old)
+        XCTAssertEqual(segments.filter { $0.kind != .removed }.map(\.text).joined(), new)
+        XCTAssertTrue(segments.contains(.init(kind: .same, text: " send me the file ")))
+        XCTAssertGreaterThan(CXWritingDiff.changedWordCount(segments), 0)
+        for (a, b) in zip(segments, segments.dropFirst()) { XCTAssertNotEqual(a.kind, b.kind) }
+    }
+
+    func testDiffOfIdenticalTextIsOneUnchangedRunAndLongTextIsSkipped() {
+        XCTAssertEqual(CXWritingDiff.segments(from: "Same text.", to: "Same text."), [.init(kind: .same, text: "Same text.")])
+        XCTAssertEqual(CXWritingDiff.segments(from: "", to: "New"), [.init(kind: .added, text: "New")])
+        XCTAssertEqual(CXWritingDiff.changedWordCount([.init(kind: .same, text: "a b")]), 0)
+        let long = Array(repeating: "word", count: CXWritingDiff.maxTokens).joined(separator: " ")
+        XCTAssertNil(CXWritingDiff.segments(from: long, to: "short"))
+    }
+
+    func testTokensKeepWhitespaceRuns() {
+        XCTAssertEqual(CXWritingDiff.tokens("a  b\nc"), ["a", "  ", "b", "\n", "c"])
+        XCTAssertEqual(CXWritingDiff.tokens(""), [])
+    }
+
+    func testSwapNeedsAKnownSourceThatDiffersFromTarget() {
+        let detecting = CXTranslateDirection(source: nil, target: "en")
+        XCTAssertEqual(detecting.swapped(detected: "es"), CXTranslateDirection(source: "en", target: "es"))
+        XCTAssertNil(detecting.swapped(detected: nil))
+        XCTAssertNil(detecting.swapped(detected: "en"))
+        XCTAssertNil(CXTranslateDirection(source: "en-GB", target: "en").swapped(detected: nil))
+        let explicit = CXTranslateDirection(source: "fr", target: "de")
+        XCTAssertEqual(explicit.swapped(detected: "es"), CXTranslateDirection(source: "de", target: "fr"))
+        XCTAssertEqual(explicit.swapped(detected: nil)?.swapped(detected: nil), explicit)
+    }
+
+    func testDetectFindsDominantLanguageOnDevice() {
+        XCTAssertEqual(CXTranslateDirection.detect("Hola, ¿cómo estás? Nos vemos mañana en la playa."), "es")
+        XCTAssertNil(CXTranslateDirection.detect("   "))
+    }
+
+    func testTranslateInstructionsNameTheSourceOnlyWhenChosen() {
+        XCTAssertTrue(CXWritingPrompt.translateInstructions(to: "German").hasSuffix("Task: Translate the text into German. Keep names, formatting, and tone."))
+        XCTAssertTrue(CXWritingPrompt.translateInstructions(to: "German", from: "French").contains("Translate the text from French into German."))
+    }
+
+    func testOfflineFallbackOfferedOnlyWhenNoModelCanAnswer() {
+        XCTAssertTrue(CXWritingPane.offersProofread(.noEngine))
+        XCTAssertTrue(CXWritingPane.offersProofread(.needsFullAccess))
+        XCTAssertFalse(CXWritingPane.offersProofread(.emptyText))
+        XCTAssertFalse(CXWritingPane.offersProofread(.translationUnavailable))
+    }
+
+    func testMenuLanguagesAddsAnUnlistedDetectedLanguageOnce() {
+        XCTAssertEqual(CXWritingPane.menuLanguages(including: nil), CXWritingPane.languages)
+        XCTAssertEqual(CXWritingPane.menuLanguages(including: "es"), CXWritingPane.languages)
+        XCTAssertEqual(CXWritingPane.menuLanguages(including: "sv").last, "sv")
+        XCTAssertEqual(CXWritingPane.menuLanguages(including: "sv").count, CXWritingPane.languages.count + 1)
+    }
 }

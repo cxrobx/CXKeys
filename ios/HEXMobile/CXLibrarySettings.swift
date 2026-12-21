@@ -7,6 +7,13 @@ struct CXLibrarySettings: View {
     private enum Section: String, CaseIterable, Identifiable {
         case snippets = "Snippets", links = "Quicklinks", clips = "Clipboard"
         var id: String { rawValue }
+        var tool: CXSettingsTool {
+            switch self {
+            case .snippets: .snippets
+            case .links: .links
+            case .clips: .clipboard
+            }
+        }
     }
 
     @State private var section: Section = .snippets
@@ -17,6 +24,8 @@ struct CXLibrarySettings: View {
     @State private var clips: [CXClip] = []
     @State private var editingSnippet: CXSnippet?
     @State private var editingLink: CXLink?
+    @State private var pinned = Set<UUID>()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var confirmClear = false
     @Environment(\.openURL) private var openURL
 
@@ -38,11 +47,17 @@ struct CXLibrarySettings: View {
             }
         }
         .navigationTitle("Library")
+        .cxSettingsTint(section.tool)
+        .animation(.easeOut(duration: 0.2), value: section)
         .searchable(text: $query, prompt: "Search")
         .toolbar { toolbar }
         .onAppear(perform: reload)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { reload() }
+        }
         .sheet(item: $editingSnippet) { snippet in
-            CXSnippetEditor(snippet: snippet, folders: CXLibraryFilter.folders(snippets)) { saved in
+            CXSnippetEditor(snippet: snippet, folders: CXLibraryFilter.folders(snippets),
+                             used: Set(snippets.filter { $0.id != snippet.id }.map(\.trigger))) { saved in
                 upsert(saved)
             }
         }
@@ -53,6 +68,7 @@ struct CXLibrarySettings: View {
             Button("Clear all", role: .destructive) {
                 store.clearClips()
                 clips = []
+                pinned = []
             }
         }
     }
@@ -72,8 +88,12 @@ struct CXLibrarySettings: View {
         let shown = CXLibraryFilter.snippets(snippets, folder: folder, query: query)
         SwiftUI.Section {
             if shown.isEmpty {
-                Text(snippets.isEmpty ? "Add a snippet, then type its trigger and a space to expand it." : "No matches.")
-                    .foregroundStyle(.secondary)
+                if snippets.isEmpty {
+                    Button { editingSnippet = CXSnippet(trigger: "", body: "") } label: {
+                        CXSettingsRowLabel(title: "Add a snippet", detail: "Type a shortcut and a space to expand it",
+                                           tool: .snippets, symbol: "plus")
+                    }
+                } else { Text("No matches").foregroundStyle(.secondary) }
             }
             ForEach(shown) { snippet in
                 Button { editingSnippet = snippet } label: {
@@ -104,14 +124,24 @@ struct CXLibrarySettings: View {
         let shown = CXLibraryFilter.links(links, query: query)
         SwiftUI.Section {
             if shown.isEmpty {
-                Text(links.isEmpty ? "Add a link to insert, copy or open it from the keyboard." : "No matches.")
-                    .foregroundStyle(.secondary)
+                if links.isEmpty {
+                    Button { editingLink = CXLink(title: "", url: "https://") } label: {
+                        CXSettingsRowLabel(title: "Add a quicklink", detail: "Keep a website one tap away",
+                                           tool: .links, symbol: "link")
+                    }
+                } else { Text("No matches").foregroundStyle(.secondary) }
             }
             ForEach(shown) { link in
                 Button { editingLink = link } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(link.title.isEmpty ? link.url : link.title)
-                        Text(link.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 12) {
+                        if let icon = CXSiteIcon.cached(link) {
+                            Image(uiImage: icon).resizable().scaledToFit()
+                                .frame(width: 30, height: 30).clipShape(.rect(cornerRadius: 8))
+                        } else { CXLinkMonogram(link: link) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(link.title.isEmpty ? link.url : link.title)
+                            Text(link.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
                 .tint(.primary)
@@ -141,10 +171,19 @@ struct CXLibrarySettings: View {
         let shown = CXLibraryFilter.clips(clips, query: query)
         if !shown.isEmpty {
             SwiftUI.Section {
-                ForEach(shown) { clip in
-                    Text(clip.text)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
+                ForEach(CXLibraryPins.ordered(shown, pinned: pinned)) { clip in
+                    let isPinned = pinned.contains(clip.id)
+                    Label {
+                        Text(clip.text).lineLimit(3).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: isPinned ? "pin.fill" : "doc.plaintext")
+                            .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+                    }
+                        .swipeActions(edge: .leading) {
+                            Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") {
+                                pinned = CXLibraryPins(store: store).toggle(clip.id)
+                            }
+                        }
                         .contextMenu {
                             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = clip.text }
                         }
@@ -178,6 +217,7 @@ struct CXLibrarySettings: View {
         snippets = store.snippets()
         links = store.links()
         clips = store.clips()
+        pinned = CXLibraryPins(store: store).prune(keeping: clips)
     }
 
     private func upsert(_ snippet: CXSnippet) {
@@ -191,6 +231,7 @@ struct CXLibrarySettings: View {
 
     private func upsert(_ link: CXLink) {
         if let index = links.firstIndex(where: { $0.id == link.id }) {
+            if links[index].url != link.url { CXSiteIcon.remove(links[index]) }
             links[index] = link
         } else {
             links.append(link)
@@ -204,6 +245,7 @@ struct CXLibrarySettings: View {
     }
 
     private func deleteLink(_ id: UUID) {
+        if let link = links.first(where: { $0.id == id }) { CXSiteIcon.remove(link) }
         links.removeAll { $0.id == id }
         store.saveLinks(links)
     }
@@ -212,11 +254,12 @@ struct CXLibrarySettings: View {
 private struct CXSnippetEditor: View {
     @State var snippet: CXSnippet
     let folders: [String]
+    let used: Set<String>
     let onSave: (CXSnippet) -> Void
     @Environment(\.dismiss) private var dismiss
 
     private var triggerIsValid: Bool {
-        !snippet.trigger.isEmpty && !snippet.trigger.contains(where: \.isWhitespace)
+        !snippet.trigger.isEmpty && !used.contains(snippet.trigger) && !snippet.trigger.contains(where: \.isWhitespace)
     }
 
     var body: some View {
@@ -228,7 +271,11 @@ private struct CXSnippetEditor: View {
                         .autocorrectionDisabled()
                         .font(.body.monospaced())
                 } footer: {
-                    Text("Type the trigger then a space to expand. No spaces in the trigger.")
+                    if used.contains(snippet.trigger) {
+                        Text("That shortcut is already in use. Choose another.").foregroundStyle(.red)
+                    } else {
+                        Text("Type the trigger and a space to expand it. Use a trigger without spaces.")
+                    }
                 }
                 Section("Text") {
                     TextField("Snippet text", text: $snippet.body, axis: .vertical)

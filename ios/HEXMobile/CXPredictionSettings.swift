@@ -68,6 +68,7 @@ struct CXPredictionSettings: View {
             }
         }
         .navigationTitle("Predictions")
+        .cxSettingsTint(.predictions)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: reload)
         .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
