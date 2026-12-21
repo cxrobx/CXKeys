@@ -520,6 +520,12 @@ struct KeyboardBridge {
     /// The keyboard's Darwin notification, forwarded on the main thread once
     /// `forwardFullAccessReports()` has run in the app.
     nonisolated static let fullAccessReported = Notification.Name("KeyboardBridge.fullAccessReported")
+    /// Posted by the keyboard after each command it writes (`send`), so a warm Hex reads it at
+    /// once instead of at its session loop's next tick.
+    nonisolated static let commandDarwinNotification = "com.cx.cxkeys.keyboard.command"
+    /// The command notification, forwarded on the main thread once `forwardCommandNotifications()`
+    /// has run in the app.
+    nonisolated static let commandSent = Notification.Name("KeyboardBridge.commandSent")
 
     private enum Key {
         static let command = "keyboard.command"
@@ -566,6 +572,13 @@ struct KeyboardBridge {
         )
         guard let data = try? encoder.encode(command) else { return }
         defaults?.set(data, forKey: Key.command)
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(Self.commandDarwinNotification as CFString),
+            nil,
+            nil,
+            true
+        )
     }
 
     func latestCommand() -> KeyboardCommand? {
@@ -751,6 +764,26 @@ struct KeyboardBridge {
                 }
             },
             fullAccessDarwinNotification as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }()
+
+    /// Forwards the keyboard's command notification to `commandSent`, once per process.
+    static func forwardCommandNotifications() {
+        _ = commandForwarder
+    }
+
+    private static let commandForwarder: Void = {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            nil,
+            { _, _, _, _, _ in
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: KeyboardBridge.commandSent, object: nil)
+                }
+            },
+            commandDarwinNotification as CFString,
             nil,
             .deliverImmediately
         )

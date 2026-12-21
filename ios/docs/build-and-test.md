@@ -10,6 +10,11 @@ xcodegen generate
 xcodebuild test -project HEXMobile.xcodeproj -scheme HEXMobile -destination "id=<SIM_UDID>"
 ```
 
+`node scripts/test-capture-page.js` runs in-keyboard dictation's capture page against a fake
+microphone (the microphone kept open between dictations, its reuse and lead-in, and every way
+it closes); the simulator's WebKit uses a mock microphone, so this is where that logic is
+checked.
+
 The emoji index files are generated and committed: after changing
 `scripts/emoji-aliases-en.txt` or the sources, run `scripts/build-emoji-data.py`
 (it downloads the pinned Unicode and CLDR files, or reads them from `--sources`).

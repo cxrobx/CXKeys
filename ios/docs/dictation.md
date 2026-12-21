@@ -31,7 +31,14 @@ keyboard on, with Parakeet on the Neural Engine in the keyboard's own process
 and its page load as the keyboard shows (unless memory is already short), without
 the microphone, so no orange dot shows until you dictate; the full keyboard's
 Hex key prepares only the page on touch-down. Capture starts when the tap or
-hold commits; sliding to the style menu never opens the microphone. Until the first
+hold commits; sliding to the style menu never opens the microphone. After a dictation ends
+with Done or a released hold, the page keeps the microphone and its audio context open for
+45 s (`KeyboardLocalDictation.lingerAfterDictation`), so the next dictation starts at once and
+begins with the 0.35 s before its start (`KeyboardWebCapture.reuseLeadIn`); the orange dot
+stays for that time. It closes at once when the keyboard hides, on Cancel, an interruption or
+a muted track, a different microphone or Voice isolation setting, and never stays open after
+a dictation that paused other audio (so it resumes as before) or on a Bluetooth input. A cold
+start asks WebKit for the input the last one found instead of listing the devices first. Until the first
 real PCM audio buffer arrives, the keyboard shows a calm starting state
 (dim resting dots and a spinner in Done's spot, with ✕ active to cancel) and
 switches to active recording only once audio is flowing. iOS ends a keyboard that passes
@@ -64,6 +71,17 @@ stored. The row is always visible in Settings › Dictation › Microphone. Once
 default to warm the mic also stored) was taken for not chosen where the
 keyboard dictates by itself. A Dictate that opens Hex there brings the `15m`
 default back from that launch, so it warms as before 129.
+
+A warm dictation records from the keepalive's own engine whenever it needs nothing the
+keepalive doesn't already have: the same category, mode, options and input (the iPhone's
+microphone, no Voice isolation, no Bluetooth or wired input, and Labs › While dictating left
+to the keyboard or off). The keepalive keeps the last second it heard (`KeepaliveRecorder`)
+instead of dropping it, so a keyboard start begins 0.25 s before its tap
+(`DictationController.captureLeadIn`, up to that second) and no word is lost to the handoff or
+to reopening the microphone. Anything else stops the keepalive and starts its own recorder, as
+before. The keyboard posts a Darwin notification with each command it writes
+(`KeyboardBridge.commandDarwinNotification`), so a warm Hex reads it at once rather than at
+its session loop's next 100 ms tick.
 
 An explicitly saved non-Off duration also warms when Hex opens or returns to the
 foreground, once the model is ready and microphone access is already allowed.

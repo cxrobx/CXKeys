@@ -237,6 +237,21 @@ final class KeyboardLocalDictation {
     private var capture: KeyboardWebCapture?
     /// Another app played audio as this capture began, which WebKit's capture interrupts.
     private var otherAudioAtStart = false
+    /// Settings › Microphone as the last dictation started.
+    private var lastMicrophone: MicrophoneChoice = .automatic
+    /// After a dictation ends with Done or a released hold, the page keeps the microphone open
+    /// this long (`KeyboardWebCapture.stop(lingerFor:)`), so the next one starts at once, with
+    /// what was said just before its tap, instead of opening the microphone again.
+    static let lingerAfterDictation: TimeInterval = 45
+
+    /// How long this stop keeps the microphone open: never while the keyboard hides, when the
+    /// capture paused other audio (it resumes as soon as the microphone closes), on a Bluetooth
+    /// input (it would hold headphones in call audio), or for a second keyboard's web view.
+    private var lingerAfterStop: TimeInterval {
+        guard !keyboardHiding, !otherAudioAtStart, !Self.pendingOtherAudioResume,
+              lastMicrophone != .bluetooth, let capture, capture === Self.sharedCapture else { return 0 }
+        return Self.lingerAfterDictation
+    }
     /// After a capture ends, long enough for WebKit to have let its audio session go.
     static let resumeOtherAudioDelay: TimeInterval = 0.15
     private static var releaseGeneration = 0
@@ -609,6 +624,7 @@ final class KeyboardLocalDictation {
             self?.handle(event, jobID: jobID, requestedAt: requestedAt)
         }
         let voiceIsolationEnabled = VoiceIsolationSettings().isEnabled
+        lastMicrophone = microphone
         let label = armed ? ", touch-down" : ""
         Self.audioSessionQueue.async { [weak self, weak capture] in
             log.write("start(web\(label)): mic=\(Self.describe(AVAudioApplication.shared.recordPermission)) app=\(appAllowed ? "granted" : "no") speech=\(Self.describe(SFSpeechRecognizer.authorizationStatus())) \(KeyboardProbeLog.memory())")
@@ -690,19 +706,20 @@ final class KeyboardLocalDictation {
     nonisolated private static func microphone(for choice: MicrophoneChoice, voiceIsolation: Bool) -> Microphone? {
         let session = AVAudioSession.sharedInstance()
         let allowingBluetooth = choice.allowsBluetooth
+        let mode = MicrophoneRoute.mode(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation)
+        let options = MicrophoneRoute.categoryOptions(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation)
         do {
-            do {
-                try session.setCategory(
-                    .playAndRecord,
-                    mode: MicrophoneRoute.mode(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation),
-                    options: MicrophoneRoute.categoryOptions(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation)
-                )
-            } catch where MicrophoneRoute.usesHighQualityBluetooth(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation) {
-                try session.setCategory(
-                    .playAndRecord,
-                    mode: MicrophoneRoute.mode(allowingBluetooth: allowingBluetooth, voiceIsolation: false, highQualityAvailable: false),
-                    options: MicrophoneRoute.categoryOptions(allowingBluetooth: allowingBluetooth, voiceIsolation: false, highQualityAvailable: false)
-                )
+            // Set only when it changes: every dictation after the first finds it already set.
+            if session.category != .playAndRecord || session.mode != mode || session.categoryOptions != options {
+                do {
+                    try session.setCategory(.playAndRecord, mode: mode, options: options)
+                } catch where MicrophoneRoute.usesHighQualityBluetooth(allowingBluetooth: allowingBluetooth, voiceIsolation: voiceIsolation) {
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: MicrophoneRoute.mode(allowingBluetooth: allowingBluetooth, voiceIsolation: false, highQualityAvailable: false),
+                        options: MicrophoneRoute.categoryOptions(allowingBluetooth: allowingBluetooth, voiceIsolation: false, highQualityAvailable: false)
+                    )
+                }
             }
             try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             let inputs = session.microphones
@@ -874,7 +891,7 @@ final class KeyboardLocalDictation {
                 )
             }
         case .streaming:
-            capture?.stop()
+            capture?.stop(lingerFor: lingerAfterStop)
         }
     }
 

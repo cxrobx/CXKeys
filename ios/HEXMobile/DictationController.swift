@@ -13,6 +13,15 @@ final class DictationController {
     )
 
     private static let minCaptureDuration: TimeInterval = 0.30
+    /// Kept from before the keyboard's tap: the touch goes down about this long before the
+    /// tap sends, and speech can start with it.
+    static let leadInBeforeTap: TimeInterval = 0.25
+
+    /// The lead-in for a keyboard start sent at `sentAt`: back to just before its tap, at most
+    /// what the keepalive keeps (`KeepaliveRecorder.ringSeconds`).
+    static func captureLeadIn(sentAt: TimeInterval, now: TimeInterval) -> TimeInterval {
+        min(KeepaliveRecorder.ringSeconds, max(0, now - sentAt) + leadInBeforeTap)
+    }
     private static let maxCaptureDuration: TimeInterval = 60.0
     private static let resultDeliveryTTL: TimeInterval = 30.0
 
@@ -81,6 +90,7 @@ final class DictationController {
     private var meterTask: Task<Void, Never>?
     private var transcriptionTask: Task<Void, Never>?
     private var keyboardSessionTask: Task<Void, Never>?
+    @ObservationIgnored private var keyboardCommandObserver: NSObjectProtocol?
 
     private var lastKeyboardCommandID: String?
     var lastHandledLaunchJobID: String?
@@ -604,10 +614,13 @@ final class DictationController {
 
     // MARK: - Capture & Generation-Scoped Transcription
 
+    /// `keyboardSentAt` is when the keyboard sent the start (its tap): a capture from the warm
+    /// keepalive begins there (`captureLeadIn`), so the first word isn't lost to the handoff.
     func startRecording(
         keyboardJobID: String? = nil,
         styleOverride: DictationStyle? = nil,
-        copyToPasteboard: Bool = false
+        copyToPasteboard: Bool = false,
+        keyboardSentAt: TimeInterval? = nil
     ) {
         guard !capture.isRecording else { return }
         if let keyboardJobID, keyboardJobID == capture.keyboardJobID {
@@ -677,6 +690,7 @@ final class DictationController {
 
             do {
                 audio.delegatesLowerAudioToKeyboard = keyboardJobID != nil && isInBackground
+                audio.captureLeadIn = keyboardSentAt.map { Self.captureLeadIn(sentAt: $0, now: now()) } ?? 0
                 let activeAudio = try audio.beginCapture(
                     at: captureURL,
                     maxDuration: Self.maxCaptureDuration,
@@ -1041,6 +1055,13 @@ final class DictationController {
         recordingDuration = duration
     }
 
+    /// The keyboard's Darwin notification for a new command: read it now rather than at the
+    /// session loop's next 100 ms tick, while the loop would read it anyway.
+    func keyboardCommandArrived() {
+        guard keyboardSessionTask != nil, warmSession.isWarm || keyboardJobInFlight else { return }
+        consumeKeyboardCommand()
+    }
+
     private func consumeKeyboardCommand() {
         guard let command = keyboardBridge.latestCommand(),
               command.id != lastKeyboardCommandID else { return }
@@ -1059,7 +1080,8 @@ final class DictationController {
             startRecording(
                 keyboardJobID: command.jobID,
                 styleOverride: command.style,
-                copyToPasteboard: false
+                copyToPasteboard: false,
+                keyboardSentAt: command.sentAt
             )
         case .stop:
             if case .opening(_, let jobID) = capture, jobID == command.jobID {
@@ -1183,6 +1205,15 @@ final class DictationController {
 
         audio.onSystemEvent = { [weak self] event in
             self?.handleAudioSystemEvent(event)
+        }
+
+        KeyboardBridge.forwardCommandNotifications()
+        keyboardCommandObserver = NotificationCenter.default.addObserver(
+            forName: KeyboardBridge.commandSent,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyboardCommandArrived() }
         }
     }
 

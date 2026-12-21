@@ -34,6 +34,9 @@ protocol AudioManaging: AnyObject {
     var isKeepaliveRunning: Bool { get }
     var recordPermission: AVAudioApplication.recordPermission { get }
     var delegatesLowerAudioToKeyboard: Bool { get set }
+    /// How much of what the warm keepalive heard before `beginCapture` the next capture keeps
+    /// (seconds): a keyboard dictation starts at its tap, not when Hex got the command.
+    var captureLeadIn: TimeInterval { get set }
     var appDucksOtherAudio: Bool { get }
     var sessionNeedsDeactivationToRestoreOtherAudio: Bool { get }
     var onSystemEvent: ((AudioSystemEvent) -> Void)? { get set }
@@ -51,6 +54,7 @@ protocol AudioManaging: AnyObject {
 extension AudioManaging {
     var recordPermission: AVAudioApplication.recordPermission { AVAudioApplication.shared.recordPermission }
     var delegatesLowerAudioToKeyboard: Bool { get { false } set {} }
+    var captureLeadIn: TimeInterval { get { 0 } set {} }
     var appDucksOtherAudio: Bool { false }
     var sessionNeedsDeactivationToRestoreOtherAudio: Bool { false }
 }
@@ -150,6 +154,186 @@ private final class RecorderCaptureAdapter: NSObject, ActiveAudioCapture, AVAudi
     }
 }
 
+/// What the warm keepalive hears. Between dictations it keeps the last `ringSeconds` and drops
+/// the rest. A dictation that records from the keepalive (`SystemAudioManager.beginCapture`)
+/// takes its lead-in from that ring and then every buffer after it, written as the same 16 kHz
+/// mono WAV the recorder makes (`KeyboardPCMFile`). So a keyboard dictation starts at the tap
+/// rather than when Hex got the command and reopened the microphone, which cut off its first
+/// word. The tap calls `consume` on AVAudioEngine's tap thread; everything else is locked.
+nonisolated final class KeepaliveRecorder: @unchecked Sendable {
+    static let ringSeconds: TimeInterval = 1.0
+
+    let sampleRate: Double
+    private let lock = NSLock()
+    private var ring: [Int16]
+    private var ringNext = 0
+    private var ringFilled = 0
+    private var file: KeyboardPCMFile?
+    private var recordedFrames = 0
+    private var maxFrames = Int.max
+    private var reachedLimit: (@Sendable () -> Void)?
+    private var power: Float = -120
+
+    init(sampleRate: Double) {
+        self.sampleRate = sampleRate
+        ring = [Int16](repeating: 0, count: max(1, Int(sampleRate * Self.ringSeconds)))
+    }
+
+    var averagePowerDB: Float { lock.withLock { power } }
+    /// The current (or last) capture's length, lead-in included.
+    var recordedSeconds: TimeInterval { lock.withLock { Double(recordedFrames) / sampleRate } }
+    var isRecording: Bool { lock.withLock { file != nil && recordedFrames < maxFrames } }
+
+    func consume(_ buffer: AVAudioPCMBuffer) {
+        guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+        consume(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+    }
+
+    func consume(_ samples: UnsafeBufferPointer<Float>) {
+        guard !samples.isEmpty else { return }
+        var pcm = [Int16](repeating: 0, count: samples.count)
+        var sumSquares: Float = 0
+        for (index, sample) in samples.enumerated() {
+            let clamped = max(-1, min(1, sample))
+            sumSquares += clamped * clamped
+            pcm[index] = Int16(clamped < 0 ? clamped * 32_768 : clamped * 32_767)
+        }
+        let rms = (sumSquares / Float(samples.count)).squareRoot()
+        let decibels = rms > 0 ? max(-120, 20 * log10(rms)) : -120
+        let limit: (@Sendable () -> Void)? = lock.withLock {
+            power = decibels
+            guard let file else {
+                appendToRing(pcm)
+                return nil
+            }
+            guard recordedFrames < maxFrames else { return nil }
+            let take = min(pcm.count, maxFrames - recordedFrames)
+            file.append(pcm.prefix(take).withUnsafeBytes { Data($0) })
+            recordedFrames += take
+            guard recordedFrames >= maxFrames else { return nil }
+            defer { reachedLimit = nil }
+            return reachedLimit
+        }
+        limit?()
+    }
+
+    /// Starts writing to `file`, beginning up to `leadIn` seconds before now (as much of it as
+    /// the ring holds). `reachedLimit` runs once, on the tap thread, at `maxDuration`.
+    func begin(
+        file: KeyboardPCMFile,
+        leadIn: TimeInterval,
+        maxDuration: TimeInterval,
+        reachedLimit: @escaping @Sendable () -> Void
+    ) {
+        lock.withLock {
+            maxFrames = max(1, Int(maxDuration * sampleRate))
+            let wanted = min(ringFilled, max(0, Int(leadIn * sampleRate)), maxFrames)
+            var lead = [Int16]()
+            lead.reserveCapacity(wanted)
+            let first = (ringNext - wanted + ring.count) % ring.count
+            for offset in 0..<wanted {
+                lead.append(ring[(first + offset) % ring.count])
+            }
+            ringFilled = 0
+            self.file = file
+            self.reachedLimit = reachedLimit
+            recordedFrames = wanted
+            if !lead.isEmpty {
+                file.append(lead.withUnsafeBytes { Data($0) })
+            }
+        }
+    }
+
+    /// Stops writing to `file` if it is still the one being written, and returns whether it
+    /// was. The ring starts over from here, so a later lead-in never repeats this capture.
+    @discardableResult
+    func end(_ expected: KeyboardPCMFile) -> Bool {
+        lock.withLock {
+            guard let file, file === expected else { return false }
+            self.file = nil
+            reachedLimit = nil
+            maxFrames = .max
+            ringFilled = 0
+            return true
+        }
+    }
+
+    private func appendToRing(_ samples: [Int16]) {
+        let capacity = ring.count
+        // Only the newest `capacity` samples can survive.
+        let kept = samples.suffix(capacity)
+        for sample in kept {
+            ring[ringNext] = sample
+            ringNext = (ringNext + 1) % capacity
+        }
+        ringFilled = min(capacity, ringFilled + kept.count)
+    }
+}
+
+/// A dictation recorded from the warm keepalive's own engine (`KeepaliveRecorder`), so it
+/// starts without reopening the microphone.
+@MainActor
+private final class KeepaliveCaptureAdapter: ActiveAudioCapture {
+    private static let log = Logger(subsystem: "com.cx.cxkeys", category: "audio")
+    let url: URL
+    private let recorder: KeepaliveRecorder
+    private let file: KeyboardPCMFile
+    private let onTeardown: @MainActor () -> Void
+    private let onFinish: @MainActor (URL, Bool) -> Void
+    private var ended = false
+
+    init(
+        url: URL,
+        recorder: KeepaliveRecorder,
+        file: KeyboardPCMFile,
+        onTeardown: @escaping @MainActor () -> Void,
+        onFinish: @escaping @MainActor (URL, Bool) -> Void
+    ) {
+        self.url = url
+        self.recorder = recorder
+        self.file = file
+        self.onTeardown = onTeardown
+        self.onFinish = onFinish
+    }
+
+    var isRecording: Bool { !ended && recorder.isRecording }
+    var currentTime: TimeInterval { recorder.recordedSeconds }
+
+    func averagePowerDB() -> Float { recorder.averagePowerDB }
+
+    func normalizedPowerLevel() -> Float {
+        max(0, min(1, (averagePowerDB() + 48) / 48))
+    }
+
+    func stop() {
+        guard !ended else { return }
+        ended = true
+        finishFile()
+        onTeardown()
+    }
+
+    /// The keepalive can't carry the dictation on (its length limit, or the engine stopped for
+    /// a route change): it ends with what it heard, as the recorder's own finish does.
+    func endedByItself() {
+        guard !ended else { return }
+        ended = true
+        finishFile()
+        onTeardown()
+        onFinish(url, true)
+    }
+
+    private func finishFile() {
+        recorder.end(file)
+        do {
+            let frames = try file.finish()
+            Self.log.notice("keepalive_capture_finished frames=\(frames, privacy: .public)")
+        } catch {
+            let code = (error as NSError).code
+            Self.log.error("keepalive_capture_finish_failed code=\(code, privacy: .public)")
+        }
+    }
+}
+
 @MainActor
 final class SystemAudioManager: AudioManaging {
     private static let log = Logger(subsystem: "com.cx.cxkeys", category: "audio")
@@ -158,6 +342,11 @@ final class SystemAudioManager: AudioManaging {
     private let whileDictating: WhileDictatingAudioSettings
     private var engine = AVAudioEngine()
     private var tapInstalled = false
+    /// What the running keepalive hears (`KeepaliveRecorder`); nil while none runs.
+    private var keepaliveRecorder: KeepaliveRecorder?
+    private var engineConfigurationObserver: NSObjectProtocol?
+    private weak var keepaliveCapture: KeepaliveCaptureAdapter?
+    var captureLeadIn: TimeInterval = 0
     private var suppressedAlertInterruptions = false
     private var activeCaptureToken: UInt64 = 0
     private var sessionActive = false
@@ -230,13 +419,26 @@ final class SystemAudioManager: AudioManaging {
             throw CocoaError(.coderInvalidValue)
         }
 
+        let recorder = KeepaliveRecorder(sampleRate: format.sampleRate)
         input.installTap(
             onBus: 0,
             bufferSize: 4_096,
             format: format,
-            block: Self.discardSamples
+            block: Self.keepaliveTap(feeding: recorder)
         )
         tapInstalled = true
+        keepaliveRecorder = recorder
+        // A route or format change stops the engine. A dictation recording from it ends with
+        // what it heard; the warm session's loop restarts the keepalive itself.
+        engineConfigurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.keepaliveCapture?.endedByItself()
+            }
+        }
         engine.prepare()
         do {
             try engine.start()
@@ -249,6 +451,11 @@ final class SystemAudioManager: AudioManaging {
     }
 
     func stopKeepalive() {
+        if let engineConfigurationObserver {
+            NotificationCenter.default.removeObserver(engineConfigurationObserver)
+            self.engineConfigurationObserver = nil
+        }
+        keepaliveRecorder = nil
         if tapInstalled {
             engine.inputNode.removeTap(onBus: 0)
             tapInstalled = false
@@ -304,6 +511,17 @@ final class SystemAudioManager: AudioManaging {
     ) throws -> any ActiveAudioCapture {
         activeCaptureToken &+= 1
         let captureToken = activeCaptureToken
+        let leadIn = captureLeadIn
+        captureLeadIn = 0
+        if let recorder = keepaliveRecorder, keepaliveCanRecord(for: microphone) {
+            return try beginKeepaliveCapture(
+                at: url,
+                maxDuration: maxDuration,
+                recorder: recorder,
+                leadIn: leadIn,
+                token: captureToken
+            )
+        }
         stopKeepalive()
         try configureAudioSession(recordingFrom: microphone)
 
@@ -351,6 +569,70 @@ final class SystemAudioManager: AudioManaging {
                 self?.onUnexpectedCaptureEnd?(finishedURL, ok)
             }
         )
+    }
+
+    /// Records `url` from the running keepalive engine: no new session, engine or recorder,
+    /// so the dictation starts at once, `leadIn` seconds before now.
+    private func beginKeepaliveCapture(
+        at url: URL,
+        maxDuration: TimeInterval,
+        recorder: KeepaliveRecorder,
+        leadIn: TimeInterval,
+        token: UInt64
+    ) throws -> any ActiveAudioCapture {
+        let file = try KeyboardPCMFile(url: url, inputSampleRate: recorder.sampleRate)
+        let capture = KeepaliveCaptureAdapter(
+            url: url,
+            recorder: recorder,
+            file: file,
+            onTeardown: { [weak self] in self?.teardownCapture(token: token) },
+            onFinish: { [weak self] finishedURL, ok in
+                self?.onUnexpectedCaptureEnd?(finishedURL, ok)
+            }
+        )
+        recorder.begin(
+            file: file,
+            leadIn: leadIn,
+            maxDuration: maxDuration,
+            reachedLimit: Self.endWhenLimitReached(capture)
+        )
+        keepaliveCapture = capture
+        Self.log.notice("keepalive_capture_started lead_in_ms=\(Int(leadIn * 1000), privacy: .public)")
+        return capture
+    }
+
+    /// Whether a capture from `choice` would record exactly what the keepalive already records:
+    /// the same category, mode and options (`configureRequestedSession`) and the same input.
+    /// Anything else (Voice isolation, a Bluetooth or wired input, Labs › While dictating in
+    /// the app) changes the session, so it records the way it always has.
+    private func keepaliveCanRecord(for choice: MicrophoneChoice) -> Bool {
+        guard engine.isRunning, tapInstalled, sessionActive,
+              let current = session.currentInputs.first else { return false }
+        // `configureAudioSession` leaves the live warm route alone for this one.
+        if delegatesLowerAudioToKeyboard && whileDictating.behavior == .lowerAudio {
+            return true
+        }
+        let allowingBluetooth = choice.allowsBluetooth
+        let voiceIsolationEnabled = voiceIsolation.isEnabled
+        guard !MicrophoneRoute.usesHighQualityBluetooth(
+            allowingBluetooth: allowingBluetooth,
+            voiceIsolation: voiceIsolationEnabled
+        ) else { return false }
+        let mode = MicrophoneRoute.mode(
+            allowingBluetooth: allowingBluetooth,
+            voiceIsolation: voiceIsolationEnabled,
+            highQualityAvailable: false
+        )
+        let options = captureOptions(MicrophoneRoute.categoryOptions(
+            allowingBluetooth: allowingBluetooth,
+            voiceIsolation: voiceIsolationEnabled,
+            highQualityAvailable: false
+        ), behavior: whileDictating.behavior)
+        let implicit: AVAudioSession.CategoryOptions = mode == .voiceChat ? [.allowBluetoothHFP] : []
+        guard session.category == .playAndRecord, session.mode == mode,
+              session.categoryOptions.subtracting(implicit) == options.subtracting(implicit),
+              let wanted = MicrophoneRoute.capture(choice, from: session.microphones) else { return false }
+        return wanted.uid == current.uid
     }
 
     /// The default capture and every idle keepalive mix with other audio. Labs › While
@@ -516,10 +798,19 @@ final class SystemAudioManager: AudioManaging {
         }
     }
 
-    nonisolated private static func discardSamples(
-        _ buffer: AVAudioPCMBuffer,
-        at time: AVAudioTime
-    ) {}
+    /// The keepalive's tap block, made outside the main actor: AVAudioEngine calls it on its
+    /// own thread.
+    nonisolated private static func keepaliveTap(feeding recorder: KeepaliveRecorder) -> AVAudioNodeTapBlock {
+        { buffer, _ in recorder.consume(buffer) }
+    }
+
+    nonisolated private static func endWhenLimitReached(
+        _ capture: KeepaliveCaptureAdapter
+    ) -> @Sendable () -> Void {
+        { [weak capture] in
+            Task { @MainActor in capture?.endedByItself() }
+        }
+    }
 
     private func installNotifications() {
         let center = NotificationCenter.default
