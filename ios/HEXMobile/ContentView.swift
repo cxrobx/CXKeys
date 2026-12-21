@@ -377,7 +377,7 @@ struct ContentView: View {
                 Button { showTools = true } label: {
                     HStack(spacing: 8) {
                         CXSettingsRowLabel(title: "Keyboard tools", detail: "Library, writing, GIFs and layout",
-                                           tool: .ai, symbol: "keyboard.fill", split: .snippets)
+                                           symbol: "keyboard.fill")
                         Image(systemName: "chevron.right")
                             .font(.subheadline.weight(.medium)).foregroundStyle(HexTheme.textMuted)
                     }

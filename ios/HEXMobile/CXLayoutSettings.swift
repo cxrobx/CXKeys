@@ -17,7 +17,6 @@ struct CXLayoutSettings: View {
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Layout")
-        .cxSettingsTint(.layout)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model = CXLayoutSettingsModel() }
         }

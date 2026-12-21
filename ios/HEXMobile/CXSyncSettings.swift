@@ -47,7 +47,6 @@ struct CXSyncSettings: View {
             }
         }
         .navigationTitle("iCloud sync")
-        .cxSettingsTint(.sync)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

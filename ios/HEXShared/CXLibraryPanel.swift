@@ -23,7 +23,7 @@ struct CXLibraryPanel: View {
     }
 
     var body: some View {
-        let palette = CXGIFPalette(tool: action, scheme: scheme)
+        let palette = CXToolPalette(scheme: scheme)
         Group {
             switch action {
             case "links": CXLinksPanel(fullAccess: fullAccess, store: store, palette: palette,
@@ -43,7 +43,7 @@ private struct CXSnippetsPanel: View {
     let selection: String
     let fullAccess: Bool
     let store: CXLibraryStore
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let insert: (String) -> Void
 
     private enum Mode: Equatable { case browse, search, body, trigger(String) }
@@ -75,7 +75,7 @@ private struct CXSnippetsPanel: View {
             }
         }
         .onAppear { snippets = store.snippets() }
-        .modifier(CXLibraryNotice(text: $notice, palette: palette))
+        .modifier(CXLibraryNotice(text: $notice))
         .sensoryFeedback(.selection, trigger: folder)
         .sensoryFeedback(.success, trigger: snippets.count) { old, new in old > 0 && new > old }
     }
@@ -88,13 +88,12 @@ private struct CXSnippetsPanel: View {
             if snippets.isEmpty {
                 VStack(spacing: 6) {
                     CXToolEmpty(symbol: "text.quote", title: "Your first snippet",
-                                detail: "Save a reply, address or signature. Type its shortcut and a space to insert it.",
-                                palette: palette)
+                                detail: "Save a reply, address or signature. Type its shortcut and a space to insert it.")
                     createButtons.padding(.bottom, 6)
                 }
             } else if shown.isEmpty {
                 CXToolEmpty(symbol: "magnifyingglass", title: "No matches",
-                            detail: "Try another folder or search.", palette: palette)
+                            detail: "Try another folder or search.")
             } else {
                 GeometryReader { geo in
                     let rows = geo.size.height >= 146 && shown.count > 1 ? 2 : 1
@@ -172,7 +171,7 @@ private struct CXSnippetsPanel: View {
                 ForEach(shown.prefix(20)) { snippet in
                     Button { use(snippet) } label: {
                         Text(snippet.trigger).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            .padding(.horizontal, 12).frame(height: 32).cxGIFCap(palette, radius: 9)
+                            .padding(.horizontal, 12).frame(height: 32).cxCard(palette, radius: 9)
                     }
                     .buttonStyle(CXGIFPressStyle())
                     .accessibilityLabel("Insert \(snippet.trigger): \(snippet.body)")
@@ -188,9 +187,9 @@ private struct CXSnippetsPanel: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(snippet.trigger).font(.caption.weight(.bold).monospaced()).lineLimit(1)
-                        .foregroundStyle(palette.ink)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(palette.gradient, in: .capsule)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(palette.well, in: .capsule)
                     Spacer(minLength: 0)
                     if !snippet.folder.isEmpty {
                         Text(snippet.folder).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -201,7 +200,7 @@ private struct CXSnippetsPanel: View {
             }
             .padding(8)
             .frame(width: width)
-            .cxGIFCap(palette, radius: 11)
+            .cxCard(palette, radius: 11)
         }
         .buttonStyle(CXGIFPressStyle(scale: 0.96))
         .accessibilityIdentifier("cx.library.snippet.card")
@@ -257,7 +256,7 @@ private struct CXSnippetsPanel: View {
 private struct CXLinksPanel: View {
     let fullAccess: Bool
     let store: CXLibraryStore
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let insert: (String) -> Void
     let open: (URL) -> Void
     @State private var links: [CXLink] = []
@@ -277,7 +276,7 @@ private struct CXLinksPanel: View {
             } else if links.isEmpty {
                 VStack(spacing: 6) {
                     CXToolEmpty(symbol: "link", title: "No quicklinks yet",
-                                detail: "Keep the links you share most, one tap from any field.", palette: palette)
+                                detail: "Keep the links you share most, one tap from any field.")
                     HStack(spacing: 6) {
                         if fullAccess {
                             CXLibraryPill(title: "Paste link", symbol: "doc.on.clipboard", palette: palette,
@@ -299,7 +298,7 @@ private struct CXLinksPanel: View {
                             Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold))
                                 .foregroundStyle(palette.ink)
                                 .frame(maxWidth: .infinity, minHeight: 48)
-                                .background(palette.gradient, in: .rect(cornerRadius: 11, style: .continuous))
+                                .background(palette.emphasis, in: .rect(cornerRadius: 11, style: .continuous))
                         }
                         .buttonStyle(CXGIFPressStyle(scale: 0.96))
                         .accessibilityLabel("Add quicklink")
@@ -310,7 +309,7 @@ private struct CXLinksPanel: View {
             }
         }
         .onAppear { links = store.links() }
-        .modifier(CXLibraryNotice(text: $notice, palette: palette))
+        .modifier(CXLibraryNotice(text: $notice))
         .task(id: loadingIcon) {
             guard let link = loadingIcon else { return }
             do {
@@ -407,7 +406,7 @@ private struct CXLinksPanel: View {
         .onAppear { icons[link.id] = CXSiteIcon.cached(link) }
         .padding(.leading, 8).padding(.trailing, 2)
         .frame(minHeight: 48)
-        .cxGIFCap(palette, radius: 11)
+        .cxCard(palette, radius: 11)
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Copy link") { if fullAccess { copy(link) } }
         .accessibilityAction(named: "Open link") { if let url = link.openableURL { open(url) } }
@@ -420,7 +419,7 @@ private struct CXLinksPanel: View {
 private struct CXClipsPanel: View {
     let fullAccess: Bool
     let store: CXLibraryStore
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let insert: (String) -> Void
     @State private var clips: [CXClip] = []
     @State private var pinned: Set<UUID> = []
@@ -439,9 +438,9 @@ private struct CXClipsPanel: View {
                     Button { clear() } label: {
                         Text(confirmClear ? "Tap to clear all" : "Clear")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(confirmClear ? CXGIFPalette.danger : .secondary)
+                            .foregroundStyle(confirmClear ? CXToolPalette.danger : .secondary)
                             .padding(.horizontal, 12).frame(height: 32)
-                            .cxGIFCap(palette, radius: 9)
+                            .cxCard(palette, radius: 9)
                     }
                     .buttonStyle(CXGIFPressStyle())
                     .accessibilityIdentifier("cx.library.clip.clear")
@@ -451,10 +450,10 @@ private struct CXClipsPanel: View {
             .padding(.horizontal, 8)
             if !fullAccess && clips.isEmpty {
                 CXToolEmpty(symbol: "lock", title: "Full Access needed",
-                            detail: "Turn on Full Access in Settings to save the clipboard here.", palette: palette)
+                            detail: "Turn on Full Access in Settings to save the clipboard here.")
             } else if clips.isEmpty {
                 CXToolEmpty(symbol: "doc.on.clipboard", title: "Nothing saved",
-                            detail: "Clips are kept only when you tap Save clipboard.", palette: palette)
+                            detail: "Clips are kept only when you tap Save clipboard.")
             } else {
                 List {
                     ForEach(CXLibraryPins.ordered(clips, pinned: pinned)) { row($0) }
@@ -466,7 +465,7 @@ private struct CXClipsPanel: View {
         }
         .padding(.top, 6)
         .onAppear(perform: reload)
-        .modifier(CXLibraryNotice(text: $notice, palette: palette))
+        .modifier(CXLibraryNotice(text: $notice))
         .sensoryFeedback(.selection, trigger: pinned)
         .task(id: confirmClear) {
             guard confirmClear else { return }
@@ -481,13 +480,13 @@ private struct CXClipsPanel: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: isPinned ? "pin.fill" : "doc.plaintext")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(isPinned ? AnyShapeStyle(palette.gradient) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isPinned ? AnyShapeStyle(palette.emphasis) : AnyShapeStyle(.secondary))
                     .frame(width: 16).padding(.top, 2)
                 Text(clip.text).font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .cxGIFCap(palette, radius: 10)
+            .cxCard(palette, radius: 10)
         }
         .buttonStyle(CXGIFPressStyle(scale: 0.97))
         .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
@@ -498,7 +497,7 @@ private struct CXClipsPanel: View {
         .accessibilityHint("Inserts the clip")
         .swipeActions(edge: .leading) {
             Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") { togglePin(clip) }
-                .tint(palette.trail)
+                .tint(.gray)
         }
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) { delete(clip) }
@@ -546,21 +545,19 @@ struct CXLinkMonogram: View {
     var body: some View {
         Text(CXLibraryDraft.monogram(link))
             .font(.system(size: 15, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .frame(width: 30, height: 30)
-            .background(Color(hue: CXLibraryDraft.hue(link.url), saturation: 0.66, brightness: 0.68).gradient,
-                        in: .rect(cornerRadius: 8, style: .continuous))
+            .background(.primary.opacity(0.08), in: .circle)
             .accessibilityHidden(true)
     }
 }
 
 private struct CXLibraryNotice: ViewModifier {
     @Binding var text: String?
-    let palette: CXGIFPalette
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let text {
-                CXGIFBanner(text: text, icon: "info.circle.fill", tint: palette.lead, action: nil)
+                CXGIFBanner(text: text, icon: "info.circle.fill", tint: Color.primary, action: nil)
                     .padding(.top, 4).allowsHitTesting(false)
             }
         }
@@ -578,7 +575,7 @@ private struct CXLibraryNotice: ViewModifier {
 private struct CXLibraryKey: View {
     let symbol: String
     let label: String
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     var accent = false
     let id: String
     let action: () -> Void
@@ -588,8 +585,8 @@ private struct CXLibraryKey: View {
             Image(systemName: symbol).font(.subheadline.weight(.semibold))
                 .foregroundStyle(accent ? palette.ink : .primary)
                 .frame(width: 36, height: 32)
-                .background { if accent { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(palette.gradient) } }
-                .cxGIFCap(palette, radius: 9)
+                .background { if accent { Capsule().fill(palette.emphasis) } }
+                .cxGlass(in: .capsule)
         }
         .buttonStyle(CXGIFPressStyle())
         .accessibilityLabel(label)
@@ -600,7 +597,7 @@ private struct CXLibraryKey: View {
 private struct CXLibraryChip: View {
     let title: String
     let selected: Bool
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     var symbol: String?
     let action: () -> Void
 
@@ -613,8 +610,8 @@ private struct CXLibraryChip: View {
             .font(.subheadline.weight(selected ? .semibold : .regular))
             .foregroundStyle(selected ? palette.ink : .primary)
             .padding(.horizontal, 12).frame(height: 32)
-            .background { if selected { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(palette.gradient) } }
-            .cxGIFCap(palette, radius: 9)
+            .background { if selected { Capsule().fill(palette.emphasis) } }
+            .cxGlass(in: .capsule)
         }
         .buttonStyle(CXGIFPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -625,7 +622,7 @@ private struct CXLibraryChip: View {
 private struct CXLibraryPill: View {
     let title: String
     let symbol: String
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     var accent = false
     let id: String
     let action: () -> Void
@@ -635,8 +632,8 @@ private struct CXLibraryPill: View {
             Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .foregroundStyle(accent ? palette.ink : .primary)
                 .padding(.horizontal, 14).frame(height: 36)
-                .background { if accent { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.gradient) } }
-                .cxGIFCap(palette, radius: 10)
+                .background { if accent { Capsule().fill(palette.emphasis) } }
+                .cxGlass(in: .capsule)
         }
         .buttonStyle(CXGIFPressStyle())
         .accessibilityIdentifier(id)

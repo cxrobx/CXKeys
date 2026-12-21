@@ -88,13 +88,6 @@ enum CXLibraryDraft {
         return letters.isEmpty ? "#" : String(letters.prefix(1)).uppercased()
     }
 
-    /// Stable hue (0...1) per domain, so a site keeps its tile colour.
-    static func hue(_ url: String) -> Double {
-        var h: UInt32 = 2166136261
-        for b in domain(url).lowercased().utf8 { h = (h ^ UInt32(b)) &* 16777619 }
-        return Double(h % 360) / 360
-    }
-
     /// Suggested trigger for a body: ";" + up to 6 lowercase letters of its first word.
     static func trigger(for body: String, existing: [CXSnippet]) -> String {
         let word = body.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first.map(String.init) ?? "snip"

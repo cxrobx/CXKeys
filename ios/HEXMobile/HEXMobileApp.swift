@@ -225,6 +225,7 @@ private struct CXToolPanelFixture: View {
                             selection: env["CX_SELECTION"] ?? "", store: store, open: { _ in },
                             insert: { result = $0; return true }, close: { result = "Closed" })
                     .frame(width: width, height: env["CX_HEIGHT"].flatMap(Double.init) ?? 285)
+                    .environment(\.cxOpaqueSurfaces, env["CX_SOLID"] == "1")
                     .environment(\.colorScheme, env["CX_LIGHT"] == "1" ? .light : .dark)
             }
             .scaleEffect(min(1, bounds.size.width / width))

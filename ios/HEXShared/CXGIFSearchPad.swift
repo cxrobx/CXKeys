@@ -201,7 +201,7 @@ struct CXGIFSearchPad: View {
         HStack(spacing: 6) {
             Image(systemName: editorTitle == nil || placeholder.hasPrefix("Search") ? "magnifyingglass" : "pencil")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Color.primary)
                 .accessibilityHidden(true)
             HStack(spacing: 1) {
                 if !text.isEmpty {
@@ -225,7 +225,7 @@ struct CXGIFSearchPad: View {
             if text.count >= maximum - 10 {
                 Text("\(text.count)/\(maximum)")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(text.count >= maximum ? Palette.violet : palette.muted)
+                    .foregroundStyle(text.count >= maximum ? Color.primary : palette.muted)
                     .accessibilityHidden(true)
             }
             if !text.isEmpty {
@@ -250,10 +250,10 @@ struct CXGIFSearchPad: View {
         .padding(.leading, 12)
         .padding(.trailing, text.isEmpty ? 12 : 2)
         .frame(height: m.fieldHeight)
-        .background(Capsule(style: .continuous).fill(palette.fieldFill))
+        .cxGlass(in: .capsule, interactive: false)
         .overlay(
             Capsule(style: .continuous)
-                .strokeBorder(Palette.accentGradient.opacity(palette.dark ? 0.75 : 0.6), lineWidth: 1.25)
+                .strokeBorder(Color.primary.opacity(palette.dark ? 0.32 : 0.22), lineWidth: 1)
         )
         .animation(.easeOut(duration: 0.15), value: text.isEmpty)
         .accessibilityElement(children: .combine)
@@ -270,7 +270,7 @@ struct CXGIFSearchPad: View {
         } label: {
             Text("Cancel")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Palette.accentGradient)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 4)
                 .frame(minWidth: 44)
                 .frame(height: m.fieldHeight)
@@ -308,7 +308,7 @@ struct CXGIFSearchPad: View {
                                 .frame(height: height - 4)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(index == 0 ? AnyShapeStyle(Palette.accentGradient.opacity(palette.dark ? 0.32 : 0.18))
+                                        .fill(index == 0 ? AnyShapeStyle(Color.primary.opacity(palette.dark ? 0.32 : 0.18))
                                                          : AnyShapeStyle(palette.chipFill))
                                 )
                                 .frame(height: height)
@@ -391,7 +391,7 @@ struct CXGIFSearchPad: View {
         case .shift:
             Image(systemName: shift == .locked ? "capslock.fill" : (shift == .once ? "shift.fill" : "shift"))
                 .font(.system(size: m.symbolSize, weight: .medium))
-                .foregroundStyle(shift == .off ? AnyShapeStyle(palette.ink) : AnyShapeStyle(Palette.accentGradient))
+                .foregroundStyle(palette.ink)
         case .delete:
             Image(systemName: pressed ? "delete.left.fill" : "delete.left")
                 .font(.system(size: m.symbolSize, weight: .medium))
@@ -414,7 +414,7 @@ struct CXGIFSearchPad: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .font(.system(size: m.functionSize, weight: .semibold))
             }
-            .foregroundStyle(canSearch ? Color.white : palette.ink.opacity(0.28))
+            .foregroundStyle(canSearch ? (palette.dark ? Color.black : .white) : palette.ink.opacity(0.28))
         }
     }
 
@@ -430,7 +430,7 @@ struct CXGIFSearchPad: View {
     private func fill(for key: Input.Key) -> AnyShapeStyle {
         switch key {
         case .search:
-            canSearch ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(palette.disabledFill)
+            canSearch ? AnyShapeStyle(Color.primary) : AnyShapeStyle(palette.disabledFill)
         default:
             AnyShapeStyle(palette.keyFill)
         }
@@ -439,7 +439,7 @@ struct CXGIFSearchPad: View {
     private func pressedFill(for key: Input.Key) -> AnyShapeStyle {
         switch key {
         case .search:
-            canSearch ? AnyShapeStyle(Palette.accentPressedGradient) : AnyShapeStyle(palette.disabledFill)
+            canSearch ? AnyShapeStyle(Color.primary.opacity(0.76)) : AnyShapeStyle(palette.disabledFill)
         case .character:
             AnyShapeStyle(palette.keyHeld)
         case .space:
@@ -560,16 +560,6 @@ private extension CXGIFSearchPad {
     struct Palette {
         let dark: Bool
 
-        static let blue = Color(red: 0x2F / 255, green: 0x7B / 255, blue: 0xFF / 255)
-        static let violet = Color(red: 0x7C / 255, green: 0x5C / 255, blue: 0xFF / 255)
-        static let accent = LinearGradient(colors: [blue, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
-        static let accentGradient = LinearGradient(colors: [blue, violet], startPoint: .leading, endPoint: .trailing)
-        static let accentPressedGradient = LinearGradient(
-            colors: [Color(red: 0x20 / 255, green: 0x5F / 255, blue: 0xD6 / 255),
-                     Color(red: 0x5E / 255, green: 0x43 / 255, blue: 0xD9 / 255)],
-            startPoint: .leading, endPoint: .trailing
-        )
-
         private static func grey(_ v: Double) -> Color { Color(white: v / 255) }
 
         var ink: Color { dark ? .white : .black }
@@ -579,7 +569,6 @@ private extension CXGIFSearchPad {
         var functionHeld: Color { dark ? Color.white.opacity(0.44) : Color(red: 197 / 255, green: 197 / 255, blue: 201 / 255) }
         var spaceHeld: Color { dark ? Color.white.opacity(0.1) : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255) }
         var disabledFill: Color { dark ? Color.white.opacity(0.1) : Color(red: 191 / 255, green: 192 / 255, blue: 197 / 255).opacity(0.6) }
-        var fieldFill: Color { dark ? Color.white.opacity(0.1) : .white }
         var chipFill: Color { dark ? Color.white.opacity(0.11) : Color.black.opacity(0.065) }
         var balloon: Color { dark ? Self.grey(0x3F) : .white }
     }
@@ -683,7 +672,7 @@ private extension CXGIFSearchPad {
             TimelineView(.periodic(from: .now, by: 0.55)) { context in
                 let phase = Int(context.date.timeIntervalSinceReferenceDate / 0.55) % 2 == 0
                 Capsule()
-                    .fill(Palette.accent)
+                    .fill(Color.primary)
                     .frame(width: 2, height: height)
                     .opacity(reduceMotion || phase ? 1 : 0.15)
                     .animation(.easeInOut(duration: 0.18), value: phase)

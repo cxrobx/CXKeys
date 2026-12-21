@@ -1,79 +1,5 @@
 import SwiftUI
 
-// MARK: - Palette
-
-/// Each kind has its own accent pair: GIFs are coral to violet, stickers mint to sky, memes amber to tangerine.
-/// Neutrals come from `.primary` opacity, so the same values work on the dark and light keyboard.
-struct CXGIFPalette {
-    let lead: Color
-    let trail: Color
-    /// Text and symbols drawn on the accent gradient.
-    let ink: Color
-    let well: Color
-    let hairline: Color
-    let cap: Color
-    let isDark: Bool
-
-    static let danger = Color(red: 0.95, green: 0.33, blue: 0.29)
-
-    init(kind: CXGIFKind, scheme: ColorScheme) {
-        isDark = scheme == .dark
-        switch kind {
-        case .gif:
-            lead = Color(red: 1.00, green: 0.36, blue: 0.47)
-            trail = Color(red: 0.56, green: 0.36, blue: 1.00)
-            ink = .white
-        case .sticker:
-            lead = Color(red: 0.16, green: 0.84, blue: 0.62)
-            trail = Color(red: 0.18, green: 0.62, blue: 1.00)
-            ink = Color(red: 0.03, green: 0.13, blue: 0.12)
-        case .meme:
-            lead = Color(red: 1.00, green: 0.73, blue: 0.18)
-            trail = Color(red: 1.00, green: 0.44, blue: 0.24)
-            ink = Color(red: 0.16, green: 0.08, blue: 0.02)
-        }
-        well = Color.primary.opacity(isDark ? 0.085 : 0.055)
-        hairline = Color.primary.opacity(isDark ? 0.10 : 0.07)
-        cap = isDark ? Color.white.opacity(0.12) : Color.white.opacity(0.92)
-    }
-
-    var gradient: LinearGradient {
-        LinearGradient(colors: [lead, trail], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
-// MARK: - Tactile pieces
-
-/// A raised key cap that echoes the keyboard's own keys: lit top edge, soft drop shadow.
-struct CXGIFCap: ViewModifier {
-    let palette: CXGIFPalette
-    let radius: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(palette.cap)
-                    .shadow(color: .black.opacity(palette.isDark ? 0.35 : 0.14), radius: 0, y: 1)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(colors: [Color.white.opacity(palette.isDark ? 0.14 : 0.9), .clear],
-                                               startPoint: .top, endPoint: .bottom),
-                                lineWidth: 0.75
-                            )
-                    }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-}
-
-extension View {
-    func cxGIFCap(_ palette: CXGIFPalette, radius: CGFloat) -> some View {
-        modifier(CXGIFCap(palette: palette, radius: radius))
-    }
-}
-
 /// A springy press: dips a little and darkens, like a physical key.
 struct CXGIFPressStyle: ButtonStyle {
     var scale: CGFloat = 0.92
@@ -119,7 +45,7 @@ struct CXGIFEdgeFade: View {
 struct CXGIFSkeleton: View {
     let cellWidth: CGFloat
     let cellHeight: CGFloat
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -147,7 +73,7 @@ struct CXGIFSkeleton: View {
             .fill(palette.well)
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(palette.gradient)
+                    .fill(palette.emphasis)
                     .opacity(0.10)
             }
             .frame(width: cellWidth, height: cellHeight)
@@ -162,15 +88,14 @@ struct CXGIFSkeleton: View {
 /// The end of the strip: loads the next page as soon as it scrolls into view, and on tap.
 struct CXGIFMoreTile: View {
     let loading: Bool
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let more: () -> Void
 
     var body: some View {
         Button(action: more) {
             VStack(spacing: 6) {
                 ZStack {
-                    Circle().fill(palette.gradient).frame(width: 34, height: 34)
-                        .shadow(color: palette.lead.opacity(0.4), radius: 6, y: 2)
+                    Circle().fill(palette.emphasis).frame(width: 34, height: 34)
                     if loading {
                         ProgressView().controlSize(.small).tint(palette.ink)
                     } else {
@@ -200,7 +125,7 @@ struct CXGIFMoreTile: View {
 /// What a section looks like with nothing in it, said in its own words.
 struct CXGIFEmptyCard: View {
     let model: CXGIFBrowserModel
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let compact: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -222,10 +147,10 @@ struct CXGIFEmptyCard: View {
         let content = content
         HStack(spacing: 14) {
             ZStack {
-                Circle().fill(palette.gradient.opacity(0.18)).frame(width: compact ? 40 : 52, height: compact ? 40 : 52)
+                Circle().fill(palette.emphasis.opacity(0.18)).frame(width: compact ? 40 : 52, height: compact ? 40 : 52)
                 Image(systemName: content.icon)
                     .font(.system(size: compact ? 17 : 22, weight: .bold))
-                    .foregroundStyle(palette.gradient)
+                    .foregroundStyle(palette.emphasis)
                     .phaseAnimator(reduceMotion ? [0.0] : [0.0, -3.0]) { view, lift in
                         view.offset(y: lift)
                     } animation: { _ in .easeInOut(duration: 1.1) }
@@ -249,17 +174,17 @@ struct CXGIFEmptyCard: View {
 
 struct CXGIFErrorCard: View {
     let message: String
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let compact: Bool
     let retry: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                Circle().fill(CXGIFPalette.danger.opacity(0.15)).frame(width: compact ? 40 : 52, height: compact ? 40 : 52)
+                Circle().fill(CXToolPalette.danger.opacity(0.15)).frame(width: compact ? 40 : 52, height: compact ? 40 : 52)
                 Image(systemName: "wifi.exclamationmark")
                     .font(.system(size: compact ? 16 : 20, weight: .bold))
-                    .foregroundStyle(CXGIFPalette.danger)
+                    .foregroundStyle(CXToolPalette.danger)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
@@ -273,8 +198,7 @@ struct CXGIFErrorCard: View {
                         .foregroundStyle(palette.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 30)
-                        .background(Capsule().fill(palette.gradient))
-                        .shadow(color: palette.lead.opacity(0.4), radius: 6, y: 2)
+                        .background(Capsule().fill(palette.emphasis))
                 }
                 .buttonStyle(CXGIFPressStyle())
             }

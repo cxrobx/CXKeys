@@ -64,7 +64,7 @@ struct CXWritingPane: View {
     }
 
     private var store: CXWritingStore { CXWritingStore() }
-    private var palette: CXGIFPalette { CXGIFPalette(tool: translate ? "translate" : "ai", scheme: scheme) }
+    private var palette: CXToolPalette { CXToolPalette(scheme: scheme) }
     private var input: String { swappedInput ?? text }
     private var direction: CXTranslateDirection { CXTranslateDirection(source: sourceLanguage, target: targetLanguage) }
 
@@ -135,8 +135,8 @@ struct CXWritingPane: View {
                     .tracking(0.4)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background((selected ? palette.ink : palette.lead).opacity(0.16), in: Capsule())
-                    .foregroundStyle(selected ? palette.ink : palette.lead)
+                    .background((selected ? palette.ink : Color.primary).opacity(0.16), in: Capsule())
+                    .foregroundStyle(selected ? palette.ink : Color.primary)
             }
             .lineLimit(1)
             .padding(.horizontal, 11)
@@ -222,7 +222,7 @@ struct CXWritingPane: View {
             }
             .font(.system(size: 9, weight: .bold))
             .tracking(0.5)
-            .foregroundStyle(palette.lead)
+            .foregroundStyle(Color.primary)
             HStack(spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -233,7 +233,7 @@ struct CXWritingPane: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
-        .cxGIFCap(palette, radius: 9)
+        .cxGlass(in: .capsule)
     }
 
     private var swapButton: some View {
@@ -243,8 +243,7 @@ struct CXWritingPane: View {
                 .foregroundStyle(palette.ink)
                 .rotationEffect(.degrees(reduceMotion ? 0 : swapTurns * 180))
                 .frame(width: 40, height: 34)
-                .background(palette.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .shadow(color: palette.trail.opacity(palette.isDark ? 0.4 : 0.28), radius: 4, y: 2)
+                .background(palette.emphasis, in: .capsule)
                 .opacity(canSwap ? 1 : 0.35)
         }
         .buttonStyle(CXGIFPressStyle())
@@ -289,7 +288,7 @@ struct CXWritingPane: View {
                 }
             }
         case .working:
-            CXWritingLoading(palette: palette, title: workingTitle)
+            CXWritingLoading(title: workingTitle)
                 .transition(.opacity)
         case .result(let output):
             resultContent(output)
@@ -339,10 +338,10 @@ struct CXWritingPane: View {
                 break
             case .removed:
                 piece.swiftUI.foregroundColor = .secondary
-                piece.swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid, color: CXGIFPalette.danger.opacity(0.8))
-                piece.swiftUI.backgroundColor = CXGIFPalette.danger.opacity(palette.isDark ? 0.16 : 0.10)
+                piece.swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid, color: CXToolPalette.danger.opacity(0.8))
+                piece.swiftUI.backgroundColor = CXToolPalette.danger.opacity(palette.isDark ? 0.16 : 0.10)
             case .added:
-                piece.swiftUI.backgroundColor = palette.lead.opacity(palette.isDark ? 0.28 : 0.16)
+                piece.swiftUI.backgroundColor = Color.primary.opacity(palette.isDark ? 0.28 : 0.16)
                 piece.inlinePresentationIntent = .stronglyEmphasized
             }
             out.append(piece)
@@ -355,9 +354,9 @@ struct CXWritingPane: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.callout)
-                    .foregroundStyle(CXGIFPalette.danger)
+                    .foregroundStyle(CXToolPalette.danger)
                     .frame(width: 28, height: 28)
-                    .background(CXGIFPalette.danger.opacity(0.14), in: Circle())
+                    .background(CXToolPalette.danger.opacity(0.14), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(message).font(.callout).foregroundStyle(.primary)
@@ -368,10 +367,10 @@ struct CXWritingPane: View {
                                 .font(.footnote.weight(.semibold))
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)
-                                .cxGIFCap(palette, radius: 8)
+                                .cxCard(palette, radius: 8)
                         }
                         .buttonStyle(CXGIFPressStyle(scale: 0.95))
-                        .foregroundStyle(palette.lead)
+                        .foregroundStyle(Color.primary)
                     }
                 }
             }
@@ -385,7 +384,7 @@ struct CXWritingPane: View {
     private func proofreadList(_ result: CXProofreadResult, compact: Bool) -> some View {
         if result.isClean {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(palette.lead).accessibilityHidden(true)
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.primary).accessibilityHidden(true)
                 Text("No issues found. Checked on this iPhone, offline.").font(.callout).foregroundStyle(.secondary)
             }
         } else {
@@ -417,7 +416,7 @@ struct CXWritingPane: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(on ? palette.lead : Color.secondary)
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
@@ -435,7 +434,7 @@ struct CXWritingPane: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .cxGIFCap(palette, radius: 9)
+            .cxCard(palette, radius: 9)
             .opacity(on ? 1 : 0.6)
         }
         .buttonStyle(CXGIFPressStyle(scale: 0.97))
@@ -459,7 +458,7 @@ struct CXWritingPane: View {
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.semibold))
                     .frame(width: 36, height: 34)
-                    .cxGIFCap(palette, radius: 9)
+                    .cxGlass(in: .capsule)
                     .opacity(canRetry ? 1 : 0.4)
             }
             .buttonStyle(CXGIFPressStyle())
@@ -475,8 +474,7 @@ struct CXWritingPane: View {
                     .foregroundStyle(palette.ink)
                     .padding(.horizontal, 16)
                     .frame(minWidth: 92, minHeight: 34, maxHeight: 34)
-                    .background(palette.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .shadow(color: palette.trail.opacity(hasResult ? (palette.isDark ? 0.4 : 0.28) : 0), radius: 5, y: 2)
+                    .background(palette.emphasis, in: .capsule)
                     .opacity(hasResult ? 1 : 0.4)
             }
             .buttonStyle(CXGIFPressStyle())
@@ -534,7 +532,7 @@ struct CXWritingPane: View {
                 .frame(height: 28)
                 .foregroundStyle(on ? Color.primary : Color.secondary)
                 .background {
-                    if on { Color.clear.cxGIFCap(palette, radius: 8) }
+                    if on { Color.clear.cxGlass(in: .capsule, interactive: false) }
                 }
         }
         .buttonStyle(.plain)
@@ -756,25 +754,20 @@ struct CXWritingPane: View {
 
 // MARK: - Pieces
 
-/// A chip at rest is a raised key cap; selected, it fills with the tool's gradient.
+/// Use the same pill shape at rest and when selected.
 private struct ChipFace: ViewModifier {
-    let palette: CXGIFPalette
+    let palette: CXToolPalette
     let selected: Bool
 
     func body(content: Content) -> some View {
-        if selected {
-            content
-                .background(palette.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .shadow(color: palette.trail.opacity(palette.isDark ? 0.4 : 0.25), radius: 4, y: 2)
-        } else {
-            content.cxGIFCap(palette, radius: 9)
-        }
+        content
+            .background { if selected { Capsule().fill(palette.emphasis) } }
+            .cxGlass(in: .capsule)
     }
 }
 
 /// Placeholder lines that breathe while the model works; still under Reduce Motion.
 private struct CXWritingLoading: View {
-    let palette: CXGIFPalette
     let title: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lit = false
@@ -782,14 +775,13 @@ private struct CXWritingLoading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small).tint(palette.lead)
+                ProgressView().controlSize(.small).tint(Color.primary)
                 Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
             }
             ForEach([1.0, 0.86, 0.62], id: \.self) { fraction in
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(LinearGradient(colors: [palette.lead.opacity(0.22), palette.trail.opacity(0.22)],
-                                             startPoint: .leading, endPoint: .trailing))
+                        .fill(.primary.opacity(0.18))
                         .frame(width: proxy.size.width * fraction)
                 }
                 .frame(height: 8)

@@ -7,13 +7,6 @@ struct CXLibrarySettings: View {
     private enum Section: String, CaseIterable, Identifiable {
         case snippets = "Snippets", links = "Quicklinks", clips = "Clipboard"
         var id: String { rawValue }
-        var tool: CXSettingsTool {
-            switch self {
-            case .snippets: .snippets
-            case .links: .links
-            case .clips: .clipboard
-            }
-        }
     }
 
     @State private var section: Section = .snippets
@@ -47,8 +40,6 @@ struct CXLibrarySettings: View {
             }
         }
         .navigationTitle("Library")
-        .cxSettingsTint(section.tool)
-        .animation(.easeOut(duration: 0.2), value: section)
         .searchable(text: $query, prompt: "Search")
         .toolbar { toolbar }
         .onAppear(perform: reload)
@@ -91,7 +82,7 @@ struct CXLibrarySettings: View {
                 if snippets.isEmpty {
                     Button { editingSnippet = CXSnippet(trigger: "", body: "") } label: {
                         CXSettingsRowLabel(title: "Add a snippet", detail: "Type a shortcut and a space to expand it",
-                                           tool: .snippets, symbol: "plus")
+                                           symbol: "plus")
                     }
                 } else { Text("No matches").foregroundStyle(.secondary) }
             }
@@ -127,7 +118,7 @@ struct CXLibrarySettings: View {
                 if links.isEmpty {
                     Button { editingLink = CXLink(title: "", url: "https://") } label: {
                         CXSettingsRowLabel(title: "Add a quicklink", detail: "Keep a website one tap away",
-                                           tool: .links, symbol: "link")
+                                           symbol: "link")
                     }
                 } else { Text("No matches").foregroundStyle(.secondary) }
             }

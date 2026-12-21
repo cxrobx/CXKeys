@@ -8,8 +8,7 @@ import SwiftUI
 /// - compact (< 240 pt high): one control row; topics fold away so two result rows still fit.
 ///
 /// Results are a two-row `LazyHGrid` with fixed cells sized from the space that is left,
-/// so tiles never overlap at any size. Each kind has its own accent, and switching kind moves the
-/// whole surface to that accent.
+/// so tiles never overlap at any size.
 struct CXGIFBrowser: View {
     @Bindable var model: CXGIFBrowserModel
     let close: () -> Void
@@ -18,7 +17,7 @@ struct CXGIFBrowser: View {
     @Environment(\.colorScheme) private var scheme
     @Namespace private var glow
 
-    private var palette: CXGIFPalette { CXGIFPalette(kind: model.kind, scheme: scheme) }
+    private var palette: CXToolPalette { CXToolPalette(scheme: scheme) }
     private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.34, bounce: 0.18) }
     private var feedKey: String {
         "\(model.provider.rawValue)|\(model.section.rawValue)|\(model.kind.rawValue)|\(model.query)"
@@ -36,8 +35,7 @@ struct CXGIFBrowser: View {
             .padding(.top, layout.compact ? 5 : 7)
             .padding(.bottom, layout.compact ? 5 : 6)
         }
-        .background(alignment: .topLeading) { ambient }
-        .tint(palette.lead)
+        .tint(Color.primary)
         .animation(motion, value: feedKey)
         .animation(motion, value: model.items.isEmpty)
         .animation(motion, value: model.loading)
@@ -49,18 +47,6 @@ struct CXGIFBrowser: View {
         .onChange(of: model.toast) { _, toast in
             if let toast { AccessibilityNotification.Announcement(toast).post() }
         }
-    }
-
-    /// A soft wash of the kind's accent in the corner, so the picker feels lit by what you're browsing.
-    private var ambient: some View {
-        RadialGradient(colors: [palette.lead.opacity(scheme == .dark ? 0.16 : 0.10), .clear],
-                       center: .topLeading, startRadius: 0, endRadius: 320)
-            .overlay(alignment: .topTrailing) {
-                RadialGradient(colors: [palette.trail.opacity(scheme == .dark ? 0.10 : 0.06), .clear],
-                               center: .topTrailing, startRadius: 0, endRadius: 260)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     // MARK: Header
@@ -123,7 +109,7 @@ struct CXGIFBrowser: View {
                 .tracking(0.6)
                 .foregroundStyle(.primary)
                 .frame(width: 46, height: CXGIFMetrics.key)
-                .cxGIFCap(palette, radius: 9)
+                .cxGlass(in: .capsule)
         }
         .buttonStyle(CXGIFPressStyle())
         .accessibilityLabel("Back to keyboard")
@@ -134,9 +120,9 @@ struct CXGIFBrowser: View {
             Image(systemName: model.playing ? "pause.fill" : "play.fill")
                 .font(.system(size: 13, weight: .bold))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(model.playing ? AnyShapeStyle(.primary) : AnyShapeStyle(palette.lead))
+                .foregroundStyle(.primary)
                 .frame(width: CXGIFMetrics.key, height: CXGIFMetrics.key)
-                .cxGIFCap(palette, radius: 9)
+                .cxGlass(in: .circle)
         }
         .buttonStyle(CXGIFPressStyle())
         .accessibilityLabel(model.playing ? "Pause GIFs" : "Play GIFs")
@@ -153,7 +139,7 @@ struct CXGIFBrowser: View {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(searching ? AnyShapeStyle(palette.lead) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(searching ? AnyShapeStyle(Color.primary) : AnyShapeStyle(.secondary))
                     Text(model.query.isEmpty ? model.provider.placeholder : model.query)
                         .font(.system(size: 14, weight: model.query.isEmpty ? .medium : .semibold, design: .rounded))
                         .foregroundStyle(model.query.isEmpty ? .secondary : .primary)
@@ -189,14 +175,11 @@ struct CXGIFBrowser: View {
         }
         .frame(minWidth: 96, maxWidth: .infinity)
         .frame(height: CXGIFMetrics.key)
-        .background {
-            Capsule().fill(palette.well)
-        }
+        .cxGlass(in: .capsule)
         .overlay {
             Capsule()
-                .strokeBorder(palette.gradient, lineWidth: 1.5)
+                .strokeBorder(palette.emphasis, lineWidth: 1.5)
                 .opacity(searching ? 1 : 0)
-                .shadow(color: palette.lead.opacity(searching ? 0.35 : 0), radius: 6)
         }
         .overlay {
             Capsule().strokeBorder(palette.hairline, lineWidth: 0.75).opacity(searching ? 0 : 1)
@@ -211,13 +194,12 @@ struct CXGIFBrowser: View {
                     Image(systemName: segment.icon)
                         .font(.system(size: 13, weight: .bold))
                         .symbolVariant(active ? .fill : .none)
-                        .foregroundStyle(active ? AnyShapeStyle(palette.ink) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .frame(width: 34, height: CXGIFMetrics.segment)
                         .background {
                             if active {
-                                Capsule()
-                                    .fill(palette.gradient)
-                                    .shadow(color: palette.lead.opacity(0.45), radius: 6, y: 2)
+                                Color.clear
+                                    .cxGlass(in: .capsule, interactive: false)
                                     .matchedGeometryEffect(id: "segment", in: glow)
                             }
                         }
@@ -237,20 +219,18 @@ struct CXGIFBrowser: View {
         HStack(spacing: 2) {
             ForEach(model.availableKinds, id: \.self) { kind in
                 let active = kind == model.kind
-                let tone = CXGIFPalette(kind: kind, scheme: scheme)
                 Button { model.selectKind(kind) } label: {
                     Text(kind.title)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .fixedSize()
-                        .foregroundStyle(active ? AnyShapeStyle(tone.ink) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .padding(.horizontal, 12)
                         .frame(height: CXGIFMetrics.segment)
                         .background {
                             if active {
-                                Capsule()
-                                    .fill(tone.gradient)
-                                    .shadow(color: tone.lead.opacity(0.45), radius: 6, y: 2)
+                                Color.clear
+                                    .cxGlass(in: .capsule, interactive: false)
                                     .matchedGeometryEffect(id: "kind", in: glow)
                             }
                         }
@@ -276,7 +256,7 @@ struct CXGIFBrowser: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Circle().fill(palette.gradient).frame(width: 7, height: 7)
+                Circle().fill(palette.emphasis).frame(width: 7, height: 7)
                 Text(model.kind.title)
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .lineLimit(1)
@@ -320,8 +300,7 @@ struct CXGIFBrowser: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(palette.ink)
                 .frame(width: CXGIFMetrics.key, height: CXGIFMetrics.key)
-                .background(Capsule().fill(palette.gradient))
-                .shadow(color: palette.lead.opacity(0.4), radius: 5, y: 2)
+                .background(Capsule().fill(palette.emphasis))
         }
         .accessibilityLabel("Browse")
         .accessibilityValue(currentSegment?.label ?? "Search")
@@ -346,7 +325,7 @@ struct CXGIFBrowser: View {
             HStack(spacing: 6) {
                 Image(systemName: currentSegment?.icon ?? "magnifyingglass")
                     .symbolVariant(.fill)
-                    .foregroundStyle(palette.gradient)
+                    .foregroundStyle(palette.emphasis)
                 Text(caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -383,8 +362,7 @@ struct CXGIFBrowser: View {
             .background {
                 if selected {
                     Capsule()
-                        .fill(palette.gradient)
-                        .shadow(color: palette.lead.opacity(0.4), radius: 5, y: 2)
+                        .fill(palette.emphasis)
                         .matchedGeometryEffect(id: "chip", in: glow)
                 } else {
                     Capsule().fill(palette.well)
@@ -499,12 +477,12 @@ struct CXGIFBrowser: View {
     @ViewBuilder
     private var banner: some View {
         if let error = model.error, !model.items.isEmpty {
-            CXGIFBanner(text: error, icon: "exclamationmark.triangle.fill", tint: CXGIFPalette.danger,
+            CXGIFBanner(text: error, icon: "exclamationmark.triangle.fill", tint: CXToolPalette.danger,
                         action: ("Retry", { model.retry() }))
                 .padding(.bottom, 6)
                 .transition(bannerTransition)
         } else if let toast = model.toast {
-            CXGIFBanner(text: toast, icon: "checkmark.circle.fill", tint: palette.lead, action: nil)
+            CXGIFBanner(text: toast, icon: "checkmark.circle.fill", tint: Color.primary, action: nil)
                 .padding(.bottom, 6)
                 .id(toast)
                 .transition(bannerTransition)

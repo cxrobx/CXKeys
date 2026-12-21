@@ -39,8 +39,8 @@ struct CXGIFSettings: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: provider == .commons ? "globe" : provider == .klipy ? "sparkles.rectangle.stack.fill" : "square.stack.3d.up.fill")
-                                .foregroundStyle(.white).frame(width: 36, height: 36)
-                                .background((provider == .giphy ? Color.indigo : provider == .klipy ? .pink : .teal).gradient, in: .rect(cornerRadius: 10))
+                                .foregroundStyle(.primary).frame(width: 36, height: 36)
+                                .cxGlass(in: .circle, interactive: false)
                             VStack(alignment: .leading) {
                                 Text(provider.title).foregroundStyle(Color.primary)
                                 Text(provider.kinds.map(\.title).joined(separator: " · "))
@@ -86,7 +86,6 @@ struct CXGIFSettings: View {
             }
         }
         .navigationTitle("GIF search")
-        .cxSettingsTint(.gif)
         .onAppear(perform: reload)
         .sheet(item: $editing, onDismiss: reload) { provider in
             CXGIFConnection(provider: provider, connected: configured.contains(provider))

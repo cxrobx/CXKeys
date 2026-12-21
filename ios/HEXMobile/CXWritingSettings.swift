@@ -26,7 +26,6 @@ struct CXWritingSettings: View {
             builtinsSection
         }
         .navigationTitle("Writing")
-        .cxSettingsTint(.ai)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: config) { previous, value in
             if previous.baseURL != value.baseURL { tokenDraft = "" }

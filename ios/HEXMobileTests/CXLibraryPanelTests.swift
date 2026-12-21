@@ -69,7 +69,6 @@ final class CXLibraryPanelTests: XCTestCase {
         XCTAssertEqual(CXLibraryDraft.linkTitle("https://github.com"), "Github")
         XCTAssertEqual(CXLibraryDraft.monogram(CXLink(title: "", url: "https://zed.dev")), "Z")
         XCTAssertEqual(CXLibraryDraft.monogram(CXLink(title: "my site", url: "https://a.io")), "M")
-        XCTAssertEqual(CXLibraryDraft.hue("https://www.a.io"), CXLibraryDraft.hue("https://a.io/b"))
     }
 
     func testTriggerSuggestionAvoidsCollisions() {

@@ -28,7 +28,7 @@ struct CXToolPanel: View {
     }
 
     private var writing: Bool { action == "ai" || action == "translate" }
-    private var palette: CXGIFPalette { CXGIFPalette(tool: action, scheme: scheme) }
+    private var palette: CXToolPalette { CXToolPalette(scheme: scheme) }
 
     private func apply(_ text: String) {
         if !insert(text) { stale = true }
@@ -54,39 +54,31 @@ struct CXToolPanel: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
                 .onPreferenceChange(CXToolEditing.self) { editing = $0 }
-                .tint(palette.lead)
-                .background {
-                    RadialGradient(colors: [palette.lead.opacity(0.19), .clear],
-                                   center: .topLeading, startRadius: 0, endRadius: 310)
-                    RadialGradient(colors: [palette.trail.opacity(0.10), .clear],
-                                   center: .topTrailing, startRadius: 0, endRadius: 230)
-                }
+                .tint(Color.primary)
                 .sensoryFeedback(.selection, trigger: action)
             }
         }
-        .background(scheme == .dark ? Color(white: 0.125) : Color(white: 0.925), ignoresSafeAreaEdges: [])
+        .background(palette.backdrop, ignoresSafeAreaEdges: [])
     }
 
     @ViewBuilder private var content: some View {
         if stale {
             CXToolEmpty(symbol: "arrow.uturn.backward", title: "The text changed",
-                        detail: "Return to your keyboard and select the text again.", palette: palette)
+                        detail: "Return to your keyboard and select the text again.")
         } else if action == "gif" {
             CXToolEmpty(symbol: "lock", title: "GIF search needs Full Access",
-                        detail: "In Settings, open General → Keyboard → Keyboards → CXKeys and allow Full Access.",
-                        palette: palette)
+                        detail: "In Settings, open General → Keyboard → Keyboards → CXKeys and allow Full Access.")
         } else if writing {
             if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 4) {
                     CXToolEmpty(symbol: "selection.pin.in.out", title: "Select text first",
                                 detail: action == "translate" ? "Highlight words in your app, then tap Translate." :
-                                    "Highlight a draft in your app, then tap Rewrite to edit or proofread it.",
-                                palette: palette)
+                                    "Highlight a draft in your app, then tap Rewrite to edit or proofread it.")
                     Button("Return to typing", action: close)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(palette.ink)
                         .padding(.horizontal, 18).frame(height: 36)
-                        .background(palette.gradient, in: .capsule)
+                        .background(palette.emphasis, in: .capsule)
                         .buttonStyle(CXGIFPressStyle())
                         .padding(.bottom, 14)
                 }
@@ -107,10 +99,10 @@ struct CXToolPanel: View {
     private func header(width: CGFloat) -> some View {
         HStack(spacing: 8) {
             Button(action: close) {
-                Text("ABC").font(.system(size: 13, weight: .heavy, design: .rounded))
+                Text("ABC").font(.system(size: 13, weight: .semibold))
                     .tracking(0.6).foregroundStyle(.primary)
                     .frame(width: 46, height: 34)
-                    .cxGIFCap(palette, radius: 9)
+                    .cxGlass(in: .capsule)
             }
             .accessibilityLabel("Back to keyboard")
             .accessibilityIdentifier("cx.tool.close")
@@ -121,7 +113,7 @@ struct CXToolPanel: View {
                     }
                 }
                 .padding(3)
-                .background(palette.well, in: .rect(cornerRadius: 12))
+                .background(palette.well, in: .capsule)
                 .frame(maxWidth: writing ? 330 : 460)
             }
             if width > 540 || tabs.isEmpty { Spacer(minLength: 0) }
@@ -145,17 +137,17 @@ struct CXToolPanel: View {
             HStack(spacing: 6) {
                 Image(systemName: tab.symbol).font(.system(size: 14, weight: .semibold))
                 if active || expanded {
-                    Text(name).font(.system(size: 13, weight: .bold, design: .rounded))
+                    Text(name).font(.system(size: 13, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.82)
                 }
             }
-            .foregroundStyle(active ? palette.ink : .primary)
+            .foregroundStyle(active ? Color.primary : .secondary)
             .frame(minWidth: 42, maxWidth: expanded || active ? .infinity : 48)
             .frame(height: 32)
             .background {
                 if active {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(palette.gradient)
+                    Color.clear
+                        .cxGlass(in: .capsule, interactive: false)
                         .matchedGeometryEffect(id: "selection", in: highlight)
                 }
             }

@@ -244,6 +244,7 @@ final class CXKeysUITests: XCTestCase {
         app.launchArguments = ["--cx-panel-fixture"]
         for (width, height) in [(320, 205), (452, 285), (655, 205), (801, 285)] {
             app.launchEnvironment = ["CX_WIDTH": String(width), "CX_HEIGHT": String(height),
+                                     "CX_SOLID": width == 320 ? "1" : "0",
                                      "CX_LIGHT": width == 452 || width == 655 ? "1" : "0"]
             app.launch()
             let card = app.buttons["cx.library.snippet.card"].firstMatch
@@ -298,6 +299,7 @@ final class CXKeysUITests: XCTestCase {
             app.launch()
             let row = app.buttons["cx." + identifier]
             XCTAssertTrue(row.waitForExistence(timeout: 8))
+            if identifier == "layout" { recordGIFScreen(app, "Hub") }
             row.tap()
             let bar = app.navigationBars[title]
             XCTAssertTrue(bar.waitForExistence(timeout: 5), title)
