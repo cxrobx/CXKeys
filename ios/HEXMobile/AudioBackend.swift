@@ -173,6 +173,8 @@ nonisolated final class KeepaliveRecorder: @unchecked Sendable {
     private var maxFrames = Int.max
     private var reachedLimit: (@Sendable () -> Void)?
     private var power: Float = -120
+    /// A stop waiting for the buffer the tap still holds (`drain`).
+    private var drained: DispatchSemaphore?
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
@@ -210,6 +212,12 @@ nonisolated final class KeepaliveRecorder: @unchecked Sendable {
             let take = min(pcm.count, maxFrames - recordedFrames)
             file.append(pcm.prefix(take).withUnsafeBytes { Data($0) })
             recordedFrames += take
+            if let drained {
+                // The stop's last buffer is in: nothing after it is written.
+                detach()
+                drained.signal()
+                return nil
+            }
             guard recordedFrames >= maxFrames else { return nil }
             defer { reachedLimit = nil }
             return reachedLimit
@@ -250,12 +258,35 @@ nonisolated final class KeepaliveRecorder: @unchecked Sendable {
     func end(_ expected: KeyboardPCMFile) -> Bool {
         lock.withLock {
             guard let file, file === expected else { return false }
-            self.file = nil
-            reachedLimit = nil
-            maxFrames = .max
-            ringFilled = 0
+            detach()
             return true
         }
+    }
+
+    /// The tap hands audio over 4,096 frames at a time (about 85 ms at 48 kHz), so at a stop
+    /// the engine still holds the end of what was said before it: waits (at most `timeout`,
+    /// for an engine that stopped) for that buffer to be written, then stops writing.
+    func drain(_ expected: KeyboardPCMFile, timeout: TimeInterval) {
+        let signal: DispatchSemaphore? = lock.withLock {
+            guard let file, file === expected, recordedFrames < maxFrames, drained == nil else { return nil }
+            let signal = DispatchSemaphore(value: 0)
+            drained = signal
+            return signal
+        }
+        guard let signal else { return }
+        _ = signal.wait(timeout: .now() + timeout)
+        lock.withLock {
+            if drained === signal { drained = nil }
+        }
+    }
+
+    /// Called with the lock held.
+    private func detach() {
+        file = nil
+        reachedLimit = nil
+        drained = nil
+        maxFrames = .max
+        ringFilled = 0
     }
 
     private func appendToRing(_ samples: [Int16]) {
@@ -305,31 +336,39 @@ private final class KeepaliveCaptureAdapter: ActiveAudioCapture {
         max(0, min(1, (averagePowerDB() + 48) / 48))
     }
 
+    /// Longest a stop waits for the tap's last buffer (`KeepaliveRecorder.drain`).
+    static let drainTimeout: TimeInterval = 0.15
+
     func stop() {
         guard !ended else { return }
         ended = true
+        recorder.drain(file, timeout: Self.drainTimeout)
         finishFile()
         onTeardown()
     }
 
     /// The keepalive can't carry the dictation on (its length limit, or the engine stopped for
-    /// a route change): it ends with what it heard, as the recorder's own finish does.
+    /// a route change): it ends with what it heard, as the recorder's own finish does, and
+    /// reports a file it couldn't finish as a failure.
     func endedByItself() {
         guard !ended else { return }
         ended = true
-        finishFile()
+        let finished = finishFile()
         onTeardown()
-        onFinish(url, true)
+        onFinish(url, finished)
     }
 
-    private func finishFile() {
+    @discardableResult
+    private func finishFile() -> Bool {
         recorder.end(file)
         do {
             let frames = try file.finish()
             Self.log.notice("keepalive_capture_finished frames=\(frames, privacy: .public)")
+            return true
         } catch {
             let code = (error as NSError).code
             Self.log.error("keepalive_capture_finish_failed code=\(code, privacy: .public)")
+            return false
         }
     }
 }

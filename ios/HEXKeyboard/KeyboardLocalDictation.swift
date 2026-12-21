@@ -261,10 +261,13 @@ final class KeyboardLocalDictation {
     /// audio plays (WebKit's capture doesn't mix and would pause it), on a Bluetooth input, or
     /// while a dictation runs; the page must be prepared (`prepare(in:)`, which checks memory).
     func openMicrophoneIfWanted(microphone: MicrophoneChoice) {
-        guard KeyboardMicStandbySettings().isEnabled, Self.isSupported, !isActive, !keyboardHiding,
-              microphone != .bluetooth, Self.microphoneAllowed,
-              let capture, capture === Self.sharedCapture,
-              Self.ownership.canAcquire(by: ownerID) else { return }
+        standbyWhenLoaded = nil
+        guard canOpenMicrophone(microphone), let capture else { return }
+        guard capture.isLoaded else {
+            // Asked again, with every check, once the page has loaded (`handleIdle`).
+            standbyWhenLoaded = microphone
+            return
+        }
         let voiceIsolationEnabled = VoiceIsolationSettings().isEnabled
         Self.audioSessionQueue.async { [weak self, weak capture] in
             if AVAudioSession.sharedInstance().isOtherAudioPlaying {
@@ -274,8 +277,10 @@ final class KeyboardLocalDictation {
             let input = Self.microphone(for: microphone, voiceIsolation: voiceIsolationEnabled)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    // Anything may have changed while the session was set up: a dictation, the
+                    // keyboard hiding, another keyboard taking the page, the setting.
                     guard let self, let capture, self.capture === capture,
-                          !self.isActive, !self.keyboardHiding else { return }
+                          self.canOpenMicrophone(microphone) else { return }
                     self.lastMicrophone = microphone
                     capture.standby(
                         microphone: input?.name,
@@ -287,6 +292,16 @@ final class KeyboardLocalDictation {
             }
         }
     }
+    /// A standby asked for before the capture page loaded (`openMicrophoneIfWanted`).
+    private var standbyWhenLoaded: MicrophoneChoice?
+
+    private func canOpenMicrophone(_ microphone: MicrophoneChoice) -> Bool {
+        KeyboardMicStandbySettings().isEnabled && Self.isSupported && !isActive && !keyboardHiding
+            && microphone != .bluetooth && Self.microphoneAllowed
+            && capture != nil && capture === Self.sharedCapture
+            && Self.ownership.canAcquire(by: ownerID)
+    }
+
     /// After a capture ends, long enough for WebKit to have let its audio session go.
     static let resumeOtherAudioDelay: TimeInterval = 0.15
     private static var releaseGeneration = 0
@@ -540,6 +555,9 @@ final class KeyboardLocalDictation {
         case .loaded:
             let ms = Int((Date().timeIntervalSince1970 - capture.createdAt) * 1000)
             KeyboardProbeLog.shared.write("capture page loaded in \(ms) ms \(KeyboardProbeLog.memory())")
+            if let microphone = standbyWhenLoaded, capture === self.capture {
+                openMicrophoneIfWanted(microphone: microphone)
+            }
         case .processTerminated:
             if capture === self.capture || capture === Self.sharedCapture { dropEndedCapture() }
         case .started:
@@ -839,7 +857,8 @@ final class KeyboardLocalDictation {
                 }
             }
             if stopAfterFirstChunk {
-                capture?.stop()
+                // A hold released before the first audio: the same linger as any other end.
+                capture?.stop(lingerFor: lingerAfterStop)
             }
         case .state(let pageState):
             let now = Date().timeIntervalSince1970

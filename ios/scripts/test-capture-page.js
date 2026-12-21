@@ -10,27 +10,31 @@ const page = swift.slice(start, swift.indexOf('"""', start));
 if (page.includes('\\')) { console.log('FAIL the page holds a backslash, which Swift would read as an escape'); process.exit(1); }
 const script = page.split('<script>')[1].split('</script>')[0];
 const posts = []; let gumCalls = []; let tracks = [];
-class Track { constructor(id){ this.readyState='live'; this.muted=false; this.label='iPhone Microphone'; this.id=id; } stop(){ this.readyState='ended'; } getSettings(){ return {deviceId:this.id}; } }
+let devices = [{kind:'audioinput', label:'iPhone Microphone', deviceId:'dev-iphone'}];
+class Track { constructor(id){ this.readyState='live'; this.muted=false; const d=devices.find(x=>x.deviceId===id)||devices[0]; this.label=d.label; this.id=d.deviceId; } stop(){ this.readyState='ended'; } getSettings(){ return {deviceId:this.id}; } }
 class Stream { constructor(id){ this.t=new Track(id); tracks.push(this.t);} getTracks(){return [this.t];} getAudioTracks(){return [this.t];} }
-let nodes = [];
+let nodes = []; let failProcessor = false;
 class Ctx { constructor(){ this.sampleRate=16000; this.state='suspended'; } async resume(){ this.state='running'; } async close(){ this.state='closed'; }
   createMediaStreamSource(){ return {connect(){}, disconnect(){}}; }
-  createScriptProcessor(n){ const node={n, connect(){}, disconnect(){}, onaudioprocess:null}; nodes.push(node); return node; }
+  createScriptProcessor(n){ if (failProcessor) throw new Error('no processor'); const node={n, connect(){}, disconnect(){}, onaudioprocess:null}; nodes.push(node); return node; }
   get destination(){ return {}; } }
 global.AudioContext = Ctx;
 global.webkit = { messageHandlers: { hex: { postMessage: (m) => posts.push(m) } } };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { mediaDevices: {
-  getUserMedia: async (c) => { gumCalls.push(JSON.stringify(c)); return new Stream('dev-iphone'); },
-  enumerateDevices: async () => [{kind:'audioinput', label:'iPhone Microphone', deviceId:'dev-iphone'}] } } });
+  getUserMedia: async (c) => { gumCalls.push(JSON.stringify(c)); const ex = c.audio.deviceId && c.audio.deviceId.exact;
+    if (ex && !devices.find(d=>d.deviceId===ex)) { const e = new Error('gone'); e.name='OverconstrainedError'; throw e; }
+    return new Stream(ex || devices[0].deviceId); },
+  enumerateDevices: async () => devices.slice() } } });
 global.btoa = (b) => Buffer.from(b, 'binary').toString('base64');
-eval(script + '\n;global.api={hexStart,hexStop,hexStandby,state:()=>({running,lingering:!!lingering,held:held.length,heldSamples})};');
+eval(script + '\n;global.api={hexStart,hexStop,hexStandby,state:()=>({running,lingering:!!lingering,held:held.length,heldSamples}),ctx:()=>ctx,known:()=>({...knownInputs})};');
+const live = () => tracks.filter(t => t.readyState === 'live').length;
 const node = () => nodes[nodes.length-1];
 const feed = (v, frames=1024) => node().onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(frames).fill(v) } });
 const types = () => posts.map(p=>p.type + (p.message ? ":"+p.message : ""));
 const assert = (c, m) => { if (!c) { console.log('FAIL', m, JSON.stringify(types())); process.exit(1);} else console.log('ok  ', m); };
 const samplesIn = (p) => Buffer.from(p.data,'base64').length/2;
 (async () => {
-  const {hexStart, hexStop, hexStandby, state} = global.api;
+  const {hexStart, hexStop, hexStandby, state} = global.api; const api = global.api;
   await hexStart(null, true, false, 350);
   assert(types().includes('started') && gumCalls.length===1, 'cold start opens the microphone once');
   feed(0.5);
@@ -102,5 +106,38 @@ const samplesIn = (p) => Buffer.from(p.data,'base64').length/2;
   await hexStop(true);
   await open2;
   assert(!state().lingering && tracks[tracks.length - 1].readyState === 'ended', 'a stop during the standby open closes it');
+  // Review fixes. Two standby opens, then a hide while the first is still opening: neither
+  // opens the microphone behind the hidden keyboard.
+  let a = hexStandby(null, true, false, 300000), b = hexStandby(null, true, false, 300000);
+  await hexStop(true); await a; await b;
+  assert(live() === 0 && !state().lingering, 'a hide cancels a standby waiting behind another');
+  // A tap during a standby open, then a slide off: the start doesn't open it afterwards.
+  a = hexStandby(null, true, false, 300000); b = hexStart(null, true, false, 350);
+  await hexStop(true); await a; await b;
+  assert(live() === 0 && !state().running && !state().lingering, 'a stop cancels a start waiting for the standby open');
+  // A standby that fails after taking the stream on releases it.
+  failProcessor = true; posts.length = 0;
+  await hexStandby(null, true, false, 300000);
+  failProcessor = false;
+  assert(live() === 0 && !state().lingering && types().includes('lingerEnded'), 'a failed standby leaves no microphone open');
+  assert(api.ctx() === null && live() === 0, 'a failed standby clears the stream and context');
+  // Standby for other options: the old one ends, then the new one is open (Swift marks it
+  // lingering again on "standby").
+  await hexStandby(null, true, false, 300000); posts.length = 0;
+  await hexStandby(null, true, true, 300000);
+  const order = types().filter(t => t === 'lingerEnded' || t === 'standby');
+  assert(order.join() === 'lingerEnded,standby' && live() === 1, 'standby for other options reports lingerEnded then standby');
+  // A context suspended while lingering closes the microphone.
+  const c0 = api.ctx(); c0.state = 'suspended'; c0.onstatechange();
+  assert(!state().lingering && live() === 0, 'a suspended context closes a lingering microphone');
+  // A USB label that isn't plugged in falls back to the iPhone: that isn't kept for the label.
+  await hexStart('USB Mic', true, false, 350); await hexStop(true);
+  assert(!('["USB Mic",true]' in api.known()), 'the iPhone fallback is not cached for a missing USB label');
+  devices.push({kind:'audioinput', label:'USB Mic', deviceId:'dev-usb'});
+  await hexStart('USB Mic', true, false, 350);
+  assert(tracks[tracks.length - 1].label === 'USB Mic' && api.known()['["USB Mic",true]'] === 'dev-usb', 'once plugged in, the USB microphone is used and cached');
+  await hexStop(true);
+  navigator.mediaDevices.ondevicechange();
+  assert(Object.keys(api.known()).length === 0, 'a device change clears the known inputs');
   console.log('ALL PASSED'); process.exit(0);
 })();

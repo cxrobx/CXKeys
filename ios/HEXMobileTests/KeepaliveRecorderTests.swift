@@ -114,6 +114,42 @@ final class KeepaliveRecorderTests: XCTestCase {
         stale.cancel()
     }
 
+    func testDrainWaitsForTheTapsLastBufferThenStopsWriting() throws {
+        let recorder = KeepaliveRecorder(sampleRate: Self.rate)
+        let file = try newFile()
+        recorder.begin(file: file, leadIn: 0, maxDuration: 60) {}
+        feed(recorder, value: 0.2, seconds: 0.1)
+        // The engine's next buffer arrives on its own thread while the stop waits.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) {
+            [Float](repeating: 0.6, count: 1_024).withUnsafeBufferPointer { recorder.consume($0) }
+        }
+        let started = Date()
+        recorder.drain(file, timeout: 1)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
+        XCTAssertFalse(recorder.isRecording)
+        feed(recorder, value: -0.9, seconds: 0.1)
+        XCTAssertFalse(recorder.end(file))
+        let written = try samples(in: file)
+        XCTAssertEqual(written.count, 1_600 + 1_024)
+        XCTAssertTrue(written.suffix(1_024).allSatisfy { $0 == Int16(0.6 * 32_767) })
+    }
+
+    func testDrainGivesUpWhenNoBufferComes() throws {
+        let recorder = KeepaliveRecorder(sampleRate: Self.rate)
+        let file = try newFile()
+        recorder.begin(file: file, leadIn: 0, maxDuration: 60) {}
+        let started = Date()
+        recorder.drain(file, timeout: 0.05)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
+        XCTAssertTrue(recorder.end(file))
+        // Draining a file that isn't being written returns at once.
+        let stale = try newFile()
+        let again = Date()
+        recorder.drain(stale, timeout: 5)
+        XCTAssertLessThan(Date().timeIntervalSince(again), 0.5)
+        stale.cancel()
+    }
+
     @MainActor
     func testKeyboardLeadInReachesBackToJustBeforeTheTap() {
         XCTAssertEqual(DictationController.captureLeadIn(sentAt: 100, now: 100.1), 0.35, accuracy: 0.0001)

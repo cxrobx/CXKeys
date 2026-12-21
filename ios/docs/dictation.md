@@ -35,17 +35,20 @@ hold commits; sliding to the style menu never opens the microphone. After a dict
 with Done or a released hold, the page keeps the microphone and its audio context open for
 45 s (`KeyboardLocalDictation.lingerAfterDictation`), so the next dictation starts at once and
 begins with the 0.35 s before its start (`KeyboardWebCapture.reuseLeadIn`); the orange dot
-stays for that time. It closes at once when the keyboard hides, on Cancel, an interruption or
-a muted track, a different microphone or Voice isolation setting, and never stays open after
+stays for that time. It closes at once when the keyboard hides (which also cancels an open
+still in progress), on Cancel, an interruption, a muted track or a suspended audio context, a
+different microphone or Voice isolation setting, and never stays open after
 a dictation that paused other audio (so it resumes as before) or on a Bluetooth input. A cold
-start asks WebKit for the input the last one found instead of listing the devices first.
+start asks WebKit for the input the last one found instead of listing the devices first
+(only when it got the input it asked for, and forgotten when a device comes or goes).
 That cold start can still miss a first word, so Settings › Dictation › Microphone › **Mic on
 with keyboard** (off by default, `KeyboardMicStandbySettings`) opens the microphone as the
 keyboard shows, without recording (`KeyboardLocalDictation.openMicrophoneIfWanted`, the page's
 `hexStandby`), and keeps it open 5 minutes from the keyboard showing or the last dictation
 (`standbyDuration`, which then replaces the 45 s); the first dictation reuses it. It is
 skipped while other audio plays, on a Bluetooth input, without the memory a first dictation
-needs, and in a warm session (which records in Hex), and closes on everything above. Until the first
+needs, and in a warm session (which records in Hex); asked before the page has loaded, it
+waits for the load and checks all of that again. It closes on everything above. Until the first
 real PCM audio buffer arrives, the keyboard shows a calm starting state
 (dim resting dots and a spinner in Done's spot, with ✕ active to cancel) and
 switches to active recording only once audio is flowing. iOS ends a keyboard that passes
@@ -85,7 +88,8 @@ microphone, no Voice isolation, no Bluetooth or wired input, and Labs › While 
 to the keyboard or off). The keepalive keeps the last second it heard (`KeepaliveRecorder`)
 instead of dropping it, so a keyboard start begins 0.25 s before its tap
 (`DictationController.captureLeadIn`, up to that second) and no word is lost to the handoff or
-to reopening the microphone. Anything else stops the keepalive and starts its own recorder, as
+to reopening the microphone. A stop waits up to 0.15 s for the tap's last buffer, which holds
+the end of what was said before it (`KeepaliveRecorder.drain`). Anything else stops the keepalive and starts its own recorder, as
 before. The keyboard posts a Darwin notification with each command it writes
 (`KeyboardBridge.commandDarwinNotification`), so a warm Hex reads it at once rather than at
 its session loop's next 100 ms tick.
