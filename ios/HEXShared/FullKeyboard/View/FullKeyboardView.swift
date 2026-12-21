@@ -360,6 +360,13 @@ final class FullKeyboardView: UIView {
             view.setNeedsLayout()
         }
 
+        for notification in [UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+                             UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
+            NotificationCenter.default.publisher(for: notification)
+                .sink { [weak self] _ in self?.applyAppearance() }
+                .store(in: &subscriptions)
+        }
+
         let initialSettings = FullKeyboardSettings()
         engine.performBatchUpdates {
             engine.autocorrect.isEnabled = initialSettings.autocorrect
@@ -846,7 +853,8 @@ final class FullKeyboardView: UIView {
     func applyAppearance() {
         let isDark = appearanceOverride
             ?? FullKeyboardPalette.isDark(traits: traitCollection)
-        let next = FullKeyboardPalette(isDark: isDark, theme: keyboardTheme)
+        let next = FullKeyboardPalette(isDark: isDark, theme: keyboardTheme,
+                                       opaqueKeys: UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled)
         // iOS's glass is the background, with or without a theme: a theme colours the keys.
         backgroundColor = drawsBackdrop ? next.backdrop : .clear
         stripView.inSystemPlatter = !drawsBackdrop

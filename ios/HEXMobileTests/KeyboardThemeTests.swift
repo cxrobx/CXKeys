@@ -120,8 +120,8 @@ final class KeyboardThemeTests: XCTestCase {
     /// Automatic's for that appearance. Only the keys, their pop-ups and labels change.
     func testAThemeColoursOnlyTheKeys() throws {
         for theme in KeyboardTheme.allCases where theme != .automatic {
-            let colors = try XCTUnwrap(theme.colors, theme.rawValue)
             for isDark in [false, true] {
+                let colors = try XCTUnwrap(theme.colors(isDark: isDark), theme.rawValue)
                 let themed = FullKeyboardPalette(isDark: isDark, theme: theme)
                 let system = FullKeyboardPalette(isDark: isDark)
                 let label = "\(theme.rawValue), \(isDark ? "dark" : "light")"
@@ -137,7 +137,7 @@ final class KeyboardThemeTests: XCTestCase {
                 assertSameColor(themed.stripHexWarmPressedFill, system.stripHexWarmPressedFill, label)
                 assertSameColor(themed.functionFill, system.functionFill, label)
                 assertSameColor(themed.systemPressedFill, system.keyPressedFill, label)
-                // The keys are the theme's, the same in light and dark.
+                // The keys follow the selected theme's palette for this appearance.
                 assertSameColor(themed.keyFill, colors.keyFill, label)
                 assertSameColor(themed.keyPressedFill, colors.keyPressedFill, label)
                 assertSameColor(themed.bubbleFill, colors.bubbleFill, label)
@@ -237,6 +237,81 @@ final class KeyboardThemeTests: XCTestCase {
         settings.keyboardThemesEnabled = false
         view.syncSettings()
         XCTAssertEqual(view.palette.theme, .automatic, "off again: back on the system look")
+    }
+
+    func testGlassSettingsAndOpaqueFallback() {
+        let model = CXLayoutSettingsModel(defaults: defaults)
+        for theme in [KeyboardTheme.liquidGlass, .frostedGlass] {
+            model.theme = theme
+            XCTAssertEqual(CXLayoutSettingsModel(defaults: defaults).theme, theme)
+            for dark in [true, false] {
+                let palette = FullKeyboardPalette(isDark: dark, theme: theme)
+                let solid = FullKeyboardPalette(isDark: dark, theme: theme, opaqueKeys: true)
+                XCTAssertEqual(palette.keysAreDark, dark)
+                XCTAssertFalse(solid.usesGlass)
+                XCTAssertEqual(solid.keySurface.cgColor.alpha, 1)
+                XCTAssertGreaterThanOrEqual(contrast(.white, palette.actionFill), 4.5)
+                XCTAssertGreaterThanOrEqual(contrast(.white, palette.actionPressedFill), 4.5)
+                if #available(iOS 26.0, *) {
+                    XCTAssertTrue(palette.usesGlass)
+                    XCTAssertLessThan(palette.keySurface.cgColor.alpha, 1)
+                }
+            }
+        }
+        model.theme = .automatic
+        XCTAssertFalse(FullKeyboardSettings(defaults: defaults).keyboardThemesEnabled)
+    }
+
+    func testGlassReusesFacesAndPreservesTypingAcrossDuoLayouts() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native glass requires iOS 26") }
+        let target = FixtureTextTarget()
+        let engine = FullKeyboardEngine(target: target)
+        let plane = KeyboardKeyPlaneView(engine: engine)
+        engine.onChange = { [weak plane] in plane?.invalidateChanges() }
+        let cases: [(CGFloat, KeyboardPosture, KeyboardOrientation)] = [
+            (390, .phone, .portrait), (466, .cover, .portrait),
+            (678, .cover, .landscape), (669, .unfoldedTall, .portrait),
+            (951, .unfoldedWide, .landscape), (951, .unfoldedWide, .portrait),
+        ]
+        for (width, posture, orientation) in cases {
+            engine.performBatchUpdates {
+                engine.width = width
+                engine.posture = posture
+                engine.orientation = orientation
+            }
+            let original = engine.layout
+            plane.frame = CGRect(x: 0, y: 0, width: width, height: original.totalHeight)
+            for theme in [KeyboardTheme.liquidGlass, .frostedGlass] {
+                plane.palette = FullKeyboardPalette(isDark: theme == .liquidGlass, theme: theme)
+                plane.layoutIfNeeded()
+                XCTAssertEqual(original, engine.layout)
+                let container = try XCTUnwrap(plane.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+                XCTAssertTrue(container.effect is UIGlassContainerEffect)
+                XCTAssertFalse(container.isUserInteractionEnabled)
+                let faces = container.contentView.subviews.compactMap { $0 as? UIVisualEffectView }
+                let keys = original.keys.filter { $0.kind != .hex || $0.row >= 0 }
+                XCTAssertEqual(faces.count, keys.count)
+                for (face, key) in zip(faces, keys) {
+                    XCTAssertTrue(face.effect is UIGlassEffect)
+                    XCTAssertEqual(face.frame.midX, key.frame.midX, accuracy: 0.51)
+                    XCTAssertEqual(face.frame.midY, key.frame.midY, accuracy: 0.51)
+                }
+                let key = try XCTUnwrap(original.key(.character("g")))
+                let point = CGPoint(x: key.frame.midX, y: key.frame.midY)
+                XCTAssertTrue(plane.hitTest(point, with: nil) === plane)
+                let before = target.text
+                engine.touchBegan(id: 1, at: point)
+                engine.touchEnded(id: 1, at: point)
+                plane.layoutIfNeeded()
+                XCTAssertEqual(target.text.lowercased(), before.lowercased() + "g")
+                XCTAssertTrue(container.contentView.subviews.first === faces.first)
+            }
+        }
+        plane.palette = FullKeyboardPalette(isDark: true, theme: .liquidGlass, opaqueKeys: true)
+        XCTAssertFalse(plane.subviews.contains { $0 is UIVisualEffectView })
+        plane.palette = FullKeyboardPalette(isDark: true, theme: .frostedGlass)
+        plane.palette = FullKeyboardPalette(isDark: true)
+        XCTAssertTrue(plane.subviews.isEmpty)
     }
 
     private func color(_ hex: UInt32) -> UIColor {

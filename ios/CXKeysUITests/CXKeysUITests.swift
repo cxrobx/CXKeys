@@ -291,6 +291,45 @@ final class CXKeysUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["cx.result"].label, "I saw an apple and the pear.")
     }
 
+    func testGlassKeyboards() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-keys-fixture"]
+        for (width, theme, light) in [(466, "liquidGlass", false), (466, "frostedGlass", true),
+                                      (669, "liquidGlass", true), (951, "frostedGlass", false),
+                                      (951, "liquidGlass", false)] {
+            app.launchEnvironment = ["CX_WIDTH": String(width), "CX_THEME": theme, "CX_LIGHT": light ? "1" : "0",
+                                     "CX_LANDSCAPE": width == 951 && theme == "frostedGlass" ? "1" : "0"]
+            app.launch()
+            let keys = app.descendants(matching: .any)["cx.theme.preview"].firstMatch
+            XCTAssertTrue(keys.waitForExistence(timeout: 8))
+            XCTAssertGreaterThan(keys.frame.height, 75)
+            recordGIFScreen(app, "\(theme)-\(width)")
+            app.terminate()
+        }
+    }
+
+    func testKeyboardThemePicker() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--cx-tools-fixture"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["cx.layout"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let menu = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "cx.theme.")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        for (name, id) in [("Liquid Glass", "liquidGlass"), ("Frosted Glass", "frostedGlass"), ("Automatic", "automatic")] {
+            menu.tap()
+            let option = app.buttons[name].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 4))
+            option.tap()
+            XCTAssertTrue(app.buttons["cx.theme." + id].firstMatch.waitForExistence(timeout: 4))
+            if id != "automatic" { recordGIFScreen(app, "Theme-\(name)") }
+        }
+    }
+
     func testTools() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -15,13 +15,36 @@ struct FullKeyboardPalette: Equatable {
     /// iOS's light or dark keys; a theme changes the keys and nothing on the glass around them.
     let theme: KeyboardTheme
 
-    init(isDark: Bool, theme: KeyboardTheme = .automatic) {
+    let opaqueKeys: Bool
+
+    init(isDark: Bool, theme: KeyboardTheme = .automatic, opaqueKeys: Bool = false) {
+        self.opaqueKeys = theme.isGlass && opaqueKeys
         self.theme = theme
         self.isDark = isDark
     }
 
     /// The theme's key colours, nil for Automatic.
-    private var colors: KeyboardThemeColors? { theme.colors }
+    private var colors: KeyboardThemeColors? { theme.colors(isDark: isDark) }
+
+    var usesGlass: Bool {
+        if #available(iOS 26.0, *) { return theme.isGlass && !opaqueKeys }
+        return false
+    }
+
+    /// A neutral wash over UIKit's material. The existing drawing pass handles press feedback.
+    var keySurface: UIColor {
+        guard usesGlass else { return keyFill }
+        let frost = theme == .frostedGlass
+        return UIColor(white: isDark ? 0.48 : 1, alpha: frost ? (isDark ? 0.45 : 0.66) : (isDark ? 0.06 : 0.16))
+    }
+
+    func keyRadius(_ standard: CGFloat) -> CGFloat {
+        switch theme {
+        case .liquidGlass: max(standard, 13)
+        case .frostedGlass: max(standard, 11)
+        default: standard
+        }
+    }
 
     static func isDark(traits: UITraitCollection) -> Bool {
         traits.userInterfaceStyle == .dark
@@ -44,14 +67,14 @@ struct FullKeyboardPalette: Equatable {
     var textBase: UIColor { isDark ? .white : .black }
     var textMuted: UIColor { isDark ? UIColor(white: 1, alpha: 0.56) : Self.rgb(0x525763) }
 
-    /// Whether the keys are dark under light labels: Automatic's in Dark Mode, and every theme
-    /// but White. Decides the labels and the emoji key's face.
+    /// Whether the keys use light labels and a light emoji glyph.
     var keysAreDark: Bool { colors.map { !$0.hasDarkLabels } ?? isDark }
     /// A label or symbol on a key, its pop-up or the accent callout.
     var keyText: UIColor { keysAreDark ? .white : .black }
     /// The space bar's language name. On a tinted key, white at 0.7 keeps 5:1 or more where
     /// Automatic's 0.56 over grey keys would drop under 4.5:1.
     var keyTextMuted: UIColor {
+        if theme.isGlass { return isDark ? UIColor(white: 1, alpha: 0.84) : Self.rgb(0x404145) }
         guard let colors else { return textMuted }
         return colors.hasDarkLabels ? Self.rgb(0x525763) : UIColor(white: 1, alpha: 0.7)
     }

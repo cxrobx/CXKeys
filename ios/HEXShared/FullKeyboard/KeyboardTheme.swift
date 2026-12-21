@@ -10,6 +10,8 @@ import UIKit
 /// default, leaves every colour exactly as it was.
 nonisolated enum KeyboardTheme: String, CaseIterable, Sendable {
     case automatic
+    case liquidGlass
+    case frostedGlass
     case black
     case white
     case navy
@@ -21,6 +23,8 @@ nonisolated enum KeyboardTheme: String, CaseIterable, Sendable {
     var name: String {
         switch self {
         case .automatic: String(localized: "Automatic")
+        case .liquidGlass: String(localized: "Liquid Glass")
+        case .frostedGlass: String(localized: "Frosted Glass")
         case .black: String(localized: "Black")
         case .white: String(localized: "White")
         case .navy: String(localized: "Navy")
@@ -30,10 +34,15 @@ nonisolated enum KeyboardTheme: String, CaseIterable, Sendable {
         }
     }
 
-    /// The theme's key colours; nil for Automatic, whose keys follow iOS's light or dark.
-    var colors: KeyboardThemeColors? {
+    var isGlass: Bool { self == .liquidGlass || self == .frostedGlass }
+
+    /// Glass follows the field's appearance. These opaque colors also cover pressed
+    /// states, pop-ups and the fallback when transparency is turned off.
+    func colors(isDark: Bool) -> KeyboardThemeColors? {
         switch self {
         case .automatic: nil
+        case .liquidGlass, .frostedGlass:
+            isDark ? .glassDark(frosted: self == .frostedGlass) : .glassLight(frosted: self == .frostedGlass)
         case .black: KeyboardThemeColors.black
         case .white: KeyboardThemeColors.white
         case .navy: KeyboardThemeColors.navy
@@ -44,8 +53,7 @@ nonisolated enum KeyboardTheme: String, CaseIterable, Sendable {
     }
 }
 
-/// One theme's key colours, the same in light and dark: the theme is the keys' colour, and the
-/// glass around them follows the phone. The hex values are kept rather than UIColors so the
+/// The theme's key colors for one appearance. The hex values are kept rather than UIColors so the
 /// type stays an ordinary value: Equatable and Sendable without an unchecked conformance.
 nonisolated struct KeyboardThemeColors: Equatable, Sendable {
     /// Whether the keys take black labels (White) rather than white ones (every other theme).
@@ -107,6 +115,20 @@ nonisolated struct KeyboardThemeColors: Equatable, Sendable {
 }
 
 fileprivate extension KeyboardThemeColors {
+    static func glassDark(frosted: Bool) -> Self {
+        Self(keyFill: frosted ? 0x505155 : 0x38393D, keyPressedFill: 0x636468,
+             keyHeldFill: 0x646569, functionHeldFill: 0x6C6D71, spaceHeldFill: 0x292A2D,
+             bubbleFill: 0x45464A, accentSelectFill: 0x65666B,
+             actionFill: 0x55565B, actionPressedFill: 0x36373B)
+    }
+
+    static func glassLight(frosted: Bool) -> Self {
+        Self(hasDarkLabels: true, keyFill: frosted ? 0xFFFFFF : 0xF2F3F5,
+             keyPressedFill: 0xCACBD0, keyHeldFill: 0xCBCCD1, functionHeldFill: 0xBCBDC3,
+             spaceHeldFill: 0xD9DADF, bubbleFill: 0xF9FAFB, accentSelectFill: 0xD5D6DB,
+             actionFill: 0x333438, actionPressedFill: 0x17181A)
+    }
+
     /// Black keys with white labels, on whichever glass the phone shows.
     static let black = KeyboardThemeColors(
         keyFill: 0x000000,

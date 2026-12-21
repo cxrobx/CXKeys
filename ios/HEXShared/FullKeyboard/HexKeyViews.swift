@@ -164,9 +164,9 @@ final class HexKeyControl: UIControl {
         if !inStrip {
             context.fillKeycap(
                 cap,
-                fill: isHighlighted ? palette.keyPressedFill : palette.keyFill,
+                fill: isHighlighted ? palette.keyPressedFill : palette.keySurface,
                 shadow: palette.keyShadow,
-                radius: cornerRadius
+                radius: palette.keyRadius(cornerRadius)
             )
         } else if isHighlighted {
             // In the strip the mark floats on iOS's glass at rest; draw its capsule only while pressed.

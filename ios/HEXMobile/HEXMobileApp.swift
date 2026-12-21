@@ -26,7 +26,7 @@ struct HEXMobileApp: App {
         TypingLogSettings().turnOffOnce()
         #if DEBUG
         #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") { return }
+        if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") || ProcessInfo.processInfo.arguments.contains("--cx-keys-fixture") { return }
         if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
             let store = CXLibraryStore()
             if store.snippets().isEmpty {
@@ -93,7 +93,18 @@ struct HEXMobileApp: App {
                 Color.clear
             } else {
                 #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") {
+                if ProcessInfo.processInfo.arguments.contains("--cx-keys-fixture") {
+                    let env = ProcessInfo.processInfo.environment
+                    let width = Double(env["CX_WIDTH"] ?? "") ?? 390
+                    CXKeyPreview(theme: KeyboardTheme(rawValue: env["CX_THEME"] ?? "") ?? .automatic,
+                                 width: width, posture: width > 800 ? .unfoldedWide : width >= 650 ? .unfoldedTall : .cover,
+                                 orientation: env["CX_LANDSCAPE"] == "1" ? .landscape : .portrait)
+                        .frame(maxWidth: width)
+                        .environment(\.colorScheme, env["CX_LIGHT"] == "1" ? .light : .dark)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Keyboard preview")
+                        .accessibilityIdentifier("cx.theme.preview")
+                } else if ProcessInfo.processInfo.arguments.contains("--cx-panel-fixture") {
                     CXToolPanelFixture()
                 } else if ProcessInfo.processInfo.arguments.contains("--cx-tools-fixture") {
                     CXSettings()

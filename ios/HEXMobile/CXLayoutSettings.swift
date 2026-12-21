@@ -10,8 +10,8 @@ struct CXLayoutSettings: View {
 
     var body: some View {
         Form {
-            toolbarSection
             themeSection
+            toolbarSection
             hapticsSection
             duoSection
         }
@@ -56,11 +56,23 @@ struct CXLayoutSettings: View {
     }
 
     private var themeSection: some View {
-        Section("Theme") {
-            Picker("Key colors", selection: $model.theme) {
+        Section {
+            Picker("Keyboard theme", selection: $model.theme) {
                 ForEach(KeyboardTheme.allCases, id: \.self) { theme in
                     Text(theme.name).tag(theme)
                 }
+            }
+            .pickerStyle(.menu)
+            .accessibilityValue(Text(model.theme.name))
+            .accessibilityIdentifier("cx.theme.\(model.theme.rawValue)")
+            CXKeyPreview(theme: model.theme)
+                .frame(maxWidth: 380)
+                .frame(maxWidth: .infinity)
+                .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 10, trailing: 10))
+                .accessibilityHidden(true)
+        } footer: {
+            if model.theme.isGlass {
+                Text("Glass follows the app’s light or dark keyboard. Reduce Transparency and Increase Contrast use solid keys.")
             }
         }
     }
@@ -171,5 +183,60 @@ final class CXLayoutSettingsModel {
     func move(from source: IndexSet, to destination: Int) {
         order.move(fromOffsets: source, toOffset: destination)
         prefs.toolbarOrder = order
+    }
+}
+
+/// Render the keyboard's own key plane, without a document or an input connection.
+struct CXKeyPreview: View {
+    let theme: KeyboardTheme
+    var width: CGFloat = 390
+    var posture: KeyboardPosture = .phone
+    var orientation: KeyboardOrientation = .portrait
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let palette = FullKeyboardPalette(isDark: scheme == .dark, theme: theme,
+                                          opaqueKeys: reduceTransparency || contrast == .increased)
+        let layout = KeyboardLayout(width: width, orientation: orientation, showsGlobe: true,
+                                    showsEmoji: true, posture: posture)
+        let height = layout.keysAreaFrame.height + 6
+        GeometryReader { geo in
+            let scale = geo.size.width / width
+            CXPreviewPlane(palette: palette, layout: layout)
+                .frame(width: width, height: layout.totalHeight)
+                .scaleEffect(scale, anchor: .topLeading)
+                .offset(y: (4 - layout.keysAreaFrame.minY) * scale)
+        }
+        .aspectRatio(width / height, contentMode: .fit)
+        .background(Color(uiColor: palette.backdrop))
+        .clipShape(.rect(cornerRadius: 16, style: .continuous))
+        .allowsHitTesting(false)
+    }
+}
+
+private struct CXPreviewPlane: UIViewRepresentable {
+    let palette: FullKeyboardPalette
+    let layout: KeyboardLayout
+
+    func makeUIView(context: Context) -> KeyboardKeyPlaneView {
+        let engine = FullKeyboardEngine(target: DocumentProxyTextTarget { nil })
+        engine.showsGlobe = true
+        engine.showsEmoji = true
+        let plane = KeyboardKeyPlaneView(engine: engine)
+        plane.isUserInteractionEnabled = false
+        plane.spaceLabel = "English"
+        return plane
+    }
+
+    func updateUIView(_ view: KeyboardKeyPlaneView, context: Context) {
+        view.engine.performBatchUpdates {
+            view.engine.width = layout.width
+            view.engine.orientation = layout.orientation
+            view.engine.posture = layout.posture
+        }
+        view.palette = palette
+        view.setNeedsDisplay()
     }
 }
