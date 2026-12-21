@@ -1929,6 +1929,26 @@
         }
       }
     },
+    "Mic on with keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘出现时开启麦克风"
+          }
+        }
+      }
+    },
+    "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up, except while music plays." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘出现时即打开麦克风，第一个字不会被截掉。键盘显示期间会显示 iOS 的橙色麦克风指示灯，播放音乐时除外。"
+          }
+        }
+      }
+    },
     "A duration warms the mic when you open Hex, so keyboard dictation starts at once and your music keeps playing. Shows iOS’s orange mic indicator while active." : {
       "localizations" : {
         "zh-Hans" : {

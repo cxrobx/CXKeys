@@ -38,7 +38,14 @@ begins with the 0.35 s before its start (`KeyboardWebCapture.reuseLeadIn`); the 
 stays for that time. It closes at once when the keyboard hides, on Cancel, an interruption or
 a muted track, a different microphone or Voice isolation setting, and never stays open after
 a dictation that paused other audio (so it resumes as before) or on a Bluetooth input. A cold
-start asks WebKit for the input the last one found instead of listing the devices first. Until the first
+start asks WebKit for the input the last one found instead of listing the devices first.
+That cold start can still miss a first word, so Settings › Dictation › Microphone › **Mic on
+with keyboard** (off by default, `KeyboardMicStandbySettings`) opens the microphone as the
+keyboard shows, without recording (`KeyboardLocalDictation.openMicrophoneIfWanted`, the page's
+`hexStandby`), and keeps it open 5 minutes from the keyboard showing or the last dictation
+(`standbyDuration`, which then replaces the 45 s); the first dictation reuses it. It is
+skipped while other audio plays, on a Bluetooth input, without the memory a first dictation
+needs, and in a warm session (which records in Hex), and closes on everything above. Until the first
 real PCM audio buffer arrives, the keyboard shows a calm starting state
 (dim resting dots and a spinner in Done's spot, with ✕ active to cancel) and
 switches to active recording only once audio is flowing. iOS ends a keyboard that passes

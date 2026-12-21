@@ -1384,6 +1384,7 @@ final class KeyboardViewController: UIInputViewController {
     private func prepareLocalDictationIfNeeded() {
         guard viewModel.route == .inKeyboard else { return }
         localDictation.prepare(in: view)
+        localDictation.openMicrophoneIfWanted(microphone: bridge.microphone)
     }
 
 

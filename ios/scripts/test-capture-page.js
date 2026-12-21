@@ -23,14 +23,14 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: t
   getUserMedia: async (c) => { gumCalls.push(JSON.stringify(c)); return new Stream('dev-iphone'); },
   enumerateDevices: async () => [{kind:'audioinput', label:'iPhone Microphone', deviceId:'dev-iphone'}] } } });
 global.btoa = (b) => Buffer.from(b, 'binary').toString('base64');
-eval(script + '\n;global.api={hexStart,hexStop,state:()=>({running,lingering:!!lingering,held:held.length,heldSamples})};');
+eval(script + '\n;global.api={hexStart,hexStop,hexStandby,state:()=>({running,lingering:!!lingering,held:held.length,heldSamples})};');
 const node = () => nodes[nodes.length-1];
 const feed = (v, frames=1024) => node().onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(frames).fill(v) } });
 const types = () => posts.map(p=>p.type + (p.message ? ":"+p.message : ""));
 const assert = (c, m) => { if (!c) { console.log('FAIL', m, JSON.stringify(types())); process.exit(1);} else console.log('ok  ', m); };
 const samplesIn = (p) => Buffer.from(p.data,'base64').length/2;
 (async () => {
-  const {hexStart, hexStop, state} = global.api;
+  const {hexStart, hexStop, hexStandby, state} = global.api;
   await hexStart(null, true, false, 350);
   assert(types().includes('started') && gumCalls.length===1, 'cold start opens the microphone once');
   feed(0.5);
@@ -75,5 +75,32 @@ const samplesIn = (p) => Buffer.from(p.data,'base64').length/2;
   // stop without linger behaves as before
   await hexStart(null, true, false, 350); q = hexStop(false, 0); feed(0.1); await q;
   assert(!state().lingering && tracks[tracks.length-1].readyState==='ended', 'plain stop closes as before');
+  // Mic on with keyboard: standby opens without recording, the first start reuses it.
+  await hexStop(true);
+  let g = gumCalls.length; posts.length = 0;
+  await hexStandby(null, true, false, 300000);
+  assert(gumCalls.length === g + 1 && types().includes('standby') && !types().includes('started') && state().lingering && !state().running, 'standby opens the microphone without starting a dictation');
+  for (let i = 0; i < 5; i++) feed(0.3);
+  assert(!types().includes('pcm'), 'standby posts no audio');
+  await hexStandby(null, true, false, 300000);
+  assert(gumCalls.length === g + 1, 'standby again only refreshes the open microphone');
+  posts.length = 0;
+  await hexStart(null, true, false, 350);
+  assert(gumCalls.length === g + 1 && posts[0].type === 'started' && posts[1].type === 'pcm' && samplesIn(posts[1]) === 5120, 'the first start after standby reuses it with the lead-in held so far');
+  q = hexStop(false, 300000); feed(0.1); await q;
+  // A start while the standby open is still in progress waits for it and reuses it.
+  await hexStop(true);
+  g = gumCalls.length; posts.length = 0;
+  const opening = hexStandby(null, true, false, 300000);
+  const starting = hexStart(null, true, false, 350);
+  await opening; await starting;
+  assert(gumCalls.length === g + 1 && types().filter(t => t === 'started').length === 1 && state().running, 'a tap during the standby open reuses it');
+  await hexStop(true);
+  // A hide during the standby open closes it.
+  g = gumCalls.length;
+  const open2 = hexStandby(null, true, false, 300000);
+  await hexStop(true);
+  await open2;
+  assert(!state().lingering && tracks[tracks.length - 1].readyState === 'ended', 'a stop during the standby open closes it');
   console.log('ALL PASSED'); process.exit(0);
 })();

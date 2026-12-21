@@ -143,6 +143,27 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// What a start reusing a lingering microphone sends from before it (seconds): the touch
     /// and the tap's own time, so speech that begins with the tap is kept.
     static let reuseLeadIn: TimeInterval = 0.35
+    /// A standby open asked for before the page loaded, run once it has.
+    private var standbyWhenLoaded: (microphone: String?, builtInFallback: Bool, voiceIsolation: Bool, duration: TimeInterval)?
+
+    private static func encodeLabel(_ microphone: String?) -> String {
+        microphone
+            .flatMap { try? JSONEncoder().encode($0) }
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+    }
+
+    /// Opens the microphone without recording (Mic on with keyboard) and keeps it open for
+    /// `duration`, or until a start reuses it; any stop, `detach` or `tearDown` closes it.
+    func standby(microphone: String?, builtInFallback: Bool, voiceIsolation: Bool, for duration: TimeInterval) {
+        guard !capturing, !isTornDown else { return }
+        isLingering = true
+        guard isLoaded else {
+            standbyWhenLoaded = (microphone, builtInFallback, voiceIsolation, duration)
+            return
+        }
+        let label = Self.encodeLabel(microphone)
+        webView.evaluateJavaScript("hexStandby(\(label), \(builtInFallback), \(voiceIsolation), \(Int(duration * 1000)))")
+    }
 
     /// Records from the input labelled `microphone` (`KeyboardLocalDictation.microphone(for:)`),
     /// else, with `builtInFallback`, the iPhone's own microphone, else WebKit's default.
@@ -152,6 +173,7 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func start(microphone: String?, builtInFallback: Bool, voiceIsolation: Bool) {
         capturing = true
         isLingering = false
+        standbyWhenLoaded = nil
         self.microphone = microphone
         self.builtInFallback = builtInFallback
         self.voiceIsolation = voiceIsolation
@@ -160,9 +182,7 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             return
         }
         scriptAt = Date().timeIntervalSince1970
-        let label = microphone
-            .flatMap { try? JSONEncoder().encode($0) }
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+        let label = Self.encodeLabel(microphone)
         let leadIn = Int(Self.reuseLeadIn * 1000)
         webView.evaluateJavaScript("hexStart(\(label), \(builtInFallback), \(voiceIsolation), \(leadIn))")
     }
@@ -175,6 +195,7 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 
     func detach() {
         startWhenLoaded = false
+        standbyWhenLoaded = nil
         // A keyboard that hides never leaves the microphone open behind it.
         if isLingering { stop(discardPendingBuffer: true) }
         webView.removeFromSuperview()
@@ -186,6 +207,7 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// Any other stop, or `detach`, closes them.
     func stop(discardPendingBuffer: Bool = false, lingerFor: TimeInterval = 0) {
         startWhenLoaded = false
+        standbyWhenLoaded = nil
         let linger = discardPendingBuffer ? 0 : Int(max(0, lingerFor) * 1000)
         isLingering = linger > 0
         webView.evaluateJavaScript("hexStop(\(discardPendingBuffer), \(linger))")
@@ -225,6 +247,14 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 microphone: microphone,
                 builtInFallback: builtInFallback,
                 voiceIsolation: voiceIsolation
+            )
+        } else if let standby = standbyWhenLoaded {
+            standbyWhenLoaded = nil
+            self.standby(
+                microphone: standby.microphone,
+                builtInFallback: standby.builtInFallback,
+                voiceIsolation: standby.voiceIsolation,
+                for: standby.duration
             )
         }
     }
@@ -282,6 +312,10 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             onEvent?(.stopped)
         case "lingerEnded":
             isLingering = false
+            KeyboardProbeLog.shared.write("microphone closed: \((body["why"] as? String) ?? "closed")")
+        case "standby":
+            let ms = Int((((body["audio"] as? Double) ?? 0) - ((body["listed"] as? Double) ?? 0)).rounded())
+            KeyboardProbeLog.shared.write("microphone open with the keyboard (\(ms) ms) from \((body["device"] as? String) ?? "unknown")")
         case "error":
             onEvent?(.failed((body["message"] as? String) ?? "unknown"))
         default:
@@ -296,6 +330,8 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // holds what they were opened for and the timer that closes them, and `held` the newest
     // audio since that stop (at most a second), which a start reusing them sends first.
     let lingering = null, held = [], heldSamples = 0, frames = 1024, openedFor = null;
+    // A standby open in progress (`hexStandby`), which a start waits for and then reuses.
+    let standbyOpening = null;
     // Where the last start found each input (`chosenMicrophone`), so the next one asks for it
     // directly instead of listing the devices first.
     const knownInputs = {};
@@ -408,8 +444,24 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         backoff = Math.min(8000, backoff * 2);
       }
     }
-    async function hexStart(label, builtIn, voiceIsolation, leadInMs = 0) {
+    // Mic on with keyboard: opens the microphone without recording, kept open `lingerMs` (or
+    // refreshed if it already is), so the next start reuses it.
+    async function hexStandby(label, builtIn, voiceIsolation, lingerMs) {
       while (stopping) await stopping;
+      if (standbyOpening) await standbyOpening;
+      if (running) return;
+      const key = JSON.stringify([label, !!builtIn, !!voiceIsolation]);
+      if (reusable(key)) {
+        clearTimeout(lingering.timer);
+        lingering.timer = setTimeout(() => endLinger("timeout"), lingerMs);
+        return;
+      }
+      standbyOpening = hexStart(label, builtIn, voiceIsolation, 0, lingerMs);
+      try { await standbyOpening; } finally { standbyOpening = null; }
+    }
+    async function hexStart(label, builtIn, voiceIsolation, leadInMs = 0, standbyMs = 0) {
+      while (stopping) await stopping;
+      if (!standbyMs && standbyOpening) await standbyOpening;
       if (running) return;
       const key = JSON.stringify([label, !!builtIn, !!voiceIsolation]);
       if (reusable(key)) {
@@ -528,6 +580,15 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         };
         source.connect(node);
         node.connect(ctx.destination);
+        if (standbyMs > 0) {
+          // Open but not recording: the next start reuses it.
+          running = false;
+          held = [];
+          heldSamples = 0;
+          lingering = { key, timer: setTimeout(() => endLinger("timeout"), standbyMs) };
+          post({ type: "standby", device: stream.getAudioTracks()[0].label, listed, opened, mic, audio: Date.now() });
+          return;
+        }
         revive = setInterval(heal, 250);
         post({ type: "started", rate: ctx.sampleRate, frames: bufferFrames, device: stream.getAudioTracks()[0].label, listed, opened, mic, audio: Date.now() });
       } catch (error) {
@@ -535,7 +596,8 @@ final class KeyboardWebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         running = false;
         // What it opened before taking it on; hexStop releases what it took.
         if (s !== stream) release(s, c);
-        post({ type: "error", message: (error && (error.name + ": " + error.message)) || String(error) });
+        const message = (error && (error.name + ": " + error.message)) || String(error);
+        post(standbyMs ? { type: "lingerEnded", why: "standby failed: " + message } : { type: "error", message });
       }
     }
     // The processor hands audio over 4,096 samples at a time (85 ms at 48 kHz), so at a stop it

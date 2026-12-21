@@ -59,6 +59,7 @@ struct DictationSettingsPage: View {
     @State private var speechModel = SpeechModelChoice.current
     /// Keep mic warm stays on the page once picked, even Off where it would hide.
     @State private var keepsWarmRow = false
+    @State private var micWithKeyboard = KeyboardMicStandbySettings().isEnabled
 
     private var showsStyleFormatting: Bool {
         dictation.style != .verbatim
@@ -355,6 +356,18 @@ struct DictationSettingsPage: View {
                     SettingsDivider()
                 }
 
+                // In-keyboard dictation only (iOS 26+): the keyboard opens the microphone as it
+                // shows (`KeyboardMicStandbySettings`).
+                if #available(iOS 26.0, *) {
+                    SettingsToggleRow(
+                        title: String(localized: "Mic on with keyboard"),
+                        detail: String(localized: "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up, except while music plays."),
+                        isOn: $micWithKeyboard
+                    )
+
+                    SettingsDivider()
+                }
+
                 // With a car, headset or headphones connected (`MicrophoneRoute`).
                 HStack(spacing: 12) {
                     SettingsRowLabel(
@@ -385,6 +398,9 @@ struct DictationSettingsPage: View {
         }
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: customVocabularyOn)
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: showsStyleFormatting)
+        .onChange(of: micWithKeyboard) { _, enabled in
+            KeyboardMicStandbySettings().isEnabled = enabled
+        }
         .onChange(of: keyboardParakeet) { _, enabled in
             guard enabled != KeyboardParakeetSettings().isEnabled else { return }
             KeyboardParakeetSettings().isEnabled = enabled

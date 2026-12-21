@@ -51,7 +51,8 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   and last Speech model in keyboard, then **Model**: **English** (the
   default) or **Multilingual** (`SpeechModelChoice`, from Experiments until 2026-11-24, on
   iPhones with 6 GB or more), with what the picked one means and its status below,
-  Keep mic warm and Microphone.
+  Keep mic warm, **Mic on with keyboard** (iOS 26+, off by default,
+  `KeyboardMicStandbySettings`, App Group key `settings.keyboardMicStandby`) and Microphone.
 - **Keyboard:** Keyboard, **Full** (the default) or **Dictation bar** (stored
   as `FullKeyboardSettings.isEnabled`, App Group key `experiments.fullKeyboard`
   from when the full keyboard was an experiment: unset or true is Full, false

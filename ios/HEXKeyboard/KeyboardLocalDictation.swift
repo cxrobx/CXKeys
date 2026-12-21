@@ -243,6 +243,9 @@ final class KeyboardLocalDictation {
     /// this long (`KeyboardWebCapture.stop(lingerFor:)`), so the next one starts at once, with
     /// what was said just before its tap, instead of opening the microphone again.
     static let lingerAfterDictation: TimeInterval = 45
+    /// Mic on with keyboard (`KeyboardMicStandbySettings`): how long the microphone stays open
+    /// with nothing recorded, from the keyboard showing or the last dictation.
+    static let standbyDuration: TimeInterval = 300
 
     /// How long this stop keeps the microphone open: never while the keyboard hides, when the
     /// capture paused other audio (it resumes as soon as the microphone closes), on a Bluetooth
@@ -250,7 +253,39 @@ final class KeyboardLocalDictation {
     private var lingerAfterStop: TimeInterval {
         guard !keyboardHiding, !otherAudioAtStart, !Self.pendingOtherAudioResume,
               lastMicrophone != .bluetooth, let capture, capture === Self.sharedCapture else { return 0 }
-        return Self.lingerAfterDictation
+        return KeyboardMicStandbySettings().isEnabled ? Self.standbyDuration : Self.lingerAfterDictation
+    }
+
+    /// Mic on with keyboard: opens the microphone as the keyboard shows, without recording, so
+    /// the first dictation reuses it instead of waiting for WebKit to open it. Not while other
+    /// audio plays (WebKit's capture doesn't mix and would pause it), on a Bluetooth input, or
+    /// while a dictation runs; the page must be prepared (`prepare(in:)`, which checks memory).
+    func openMicrophoneIfWanted(microphone: MicrophoneChoice) {
+        guard KeyboardMicStandbySettings().isEnabled, Self.isSupported, !isActive, !keyboardHiding,
+              microphone != .bluetooth, Self.microphoneAllowed,
+              let capture, capture === Self.sharedCapture,
+              Self.ownership.canAcquire(by: ownerID) else { return }
+        let voiceIsolationEnabled = VoiceIsolationSettings().isEnabled
+        Self.audioSessionQueue.async { [weak self, weak capture] in
+            if AVAudioSession.sharedInstance().isOtherAudioPlaying {
+                KeyboardProbeLog.shared.write("microphone left closed with the keyboard: other audio is playing")
+                return
+            }
+            let input = Self.microphone(for: microphone, voiceIsolation: voiceIsolationEnabled)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let capture, self.capture === capture,
+                          !self.isActive, !self.keyboardHiding else { return }
+                    self.lastMicrophone = microphone
+                    capture.standby(
+                        microphone: input?.name,
+                        builtInFallback: true,
+                        voiceIsolation: voiceIsolationEnabled,
+                        for: Self.standbyDuration
+                    )
+                }
+            }
+        }
     }
     /// After a capture ends, long enough for WebKit to have let its audio session go.
     static let resumeOtherAudioDelay: TimeInterval = 0.15
