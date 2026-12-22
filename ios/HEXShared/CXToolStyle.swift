@@ -26,6 +26,8 @@ struct CXToolPalette {
 extension EnvironmentValues {
     // The simulator fixture can exercise the opaque path without changing device settings.
     @Entry var cxOpaqueSurfaces = false
+    // False where the keyboard hides its keys under the panel, so iOS's glass shows through.
+    @Entry var cxToolBackdrop = true
 }
 
 private struct CXGlass<S: Shape>: ViewModifier {

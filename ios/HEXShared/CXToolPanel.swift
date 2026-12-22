@@ -14,6 +14,7 @@ struct CXToolPanel: View {
     @State private var stale = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.cxToolBackdrop) private var drawsBackdrop
     @Namespace private var highlight
 
     init(action: String, fullAccess: Bool, selection: String, store: CXLibraryStore = CXLibraryStore(),
@@ -58,7 +59,9 @@ struct CXToolPanel: View {
                 .sensoryFeedback(.selection, trigger: action)
             }
         }
-        .background(palette.backdrop, ignoresSafeAreaEdges: [])
+        .background {
+            if drawsBackdrop { Rectangle().fill(palette.backdrop).ignoresSafeArea() }
+        }
     }
 
     @ViewBuilder private var content: some View {

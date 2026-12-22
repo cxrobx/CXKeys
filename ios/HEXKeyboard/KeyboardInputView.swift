@@ -22,6 +22,16 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
         mountedByHex.append(WeakView(view: subview))
     }
 
+    /// Hides Hex's own key surfaces while a tool panel covers them, so the panel sits on iOS's
+    /// glass as the keys do instead of an opaque cover. The backdrop over a keyboard iOS left
+    /// underneath (`KeyboardBackdropView`) stays.
+    func setHexSurfacesHidden(_ hidden: Bool) {
+        for entry in mountedByHex {
+            guard let view = entry.view, !(view is KeyboardBackdropView) else { continue }
+            view.isHidden = hidden
+        }
+    }
+
     func unmountHexViews() {
         for entry in mountedByHex {
             entry.view?.removeFromSuperview()

@@ -5,7 +5,7 @@ import UIKit
 /// view or making a text field first responder in the extension.
 @MainActor
 enum CXTools {
-    private final class Panel: UIHostingController<CXToolPanel> {}
+    private final class Panel: UIHostingController<AnyView> {}
 
     static func dismiss(from controller: UIInputViewController) {
         for child in controller.children where child is Panel {
@@ -13,6 +13,7 @@ enum CXTools {
             child.view.removeFromSuperview()
             child.removeFromParent()
         }
+        (controller.view as? KeyboardInputView)?.setHexSurfacesHidden(false)
     }
 
     @discardableResult
@@ -52,7 +53,11 @@ enum CXTools {
         }, close: { [weak controller] in
             if let controller { dismiss(from: controller) }
         })
-        let host = Panel(rootView: content)
+        // Hex's keys are hidden under the panel rather than painted over: on the Duo iOS sets
+        // the keyboard in an inset platter, and an opaque cover showed as a grey slab inside
+        // it with the keys' tops below it.
+        let hidesKeys = parent is KeyboardInputView
+        let host = Panel(rootView: AnyView(content.environment(\.cxToolBackdrop, !hidesKeys)))
         controller.addChild(host)
         let overlay = host.view!
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -66,5 +71,6 @@ enum CXTools {
             overlay.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
         ])
         host.didMove(toParent: controller)
+        if hidesKeys { (parent as? KeyboardInputView)?.setHexSurfacesHidden(true) }
     }
 }
