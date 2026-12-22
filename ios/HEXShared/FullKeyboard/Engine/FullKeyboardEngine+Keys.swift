@@ -242,6 +242,15 @@ extension FullKeyboardEngine {
         return under
     }
 
+    /// Remembers where a shift press inside a word landed, in memory only: it may have been
+    /// meant for the letter above or beside it (`AutocorrectEngine.strayShiftFix`).
+    func noteShiftTap(at point: CGPoint) {
+        let word = field.takesWords ? AutocorrectEngine.currentToken(in: typingContext) : nil
+        autocorrect.shiftTap = word.map {
+            .init(after: $0, point: CGPoint(x: layout.unsplitX(point.x), y: point.y))
+        }
+    }
+
     /// Whether the user is actively mid-word via taps (not after a just-swiped word or held space).
     var isMidTappedWord: Bool {
         guard swipedWord == nil, !spacePending else { return false }

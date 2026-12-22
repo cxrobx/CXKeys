@@ -1690,6 +1690,63 @@ final class AutocorrectEngineTests: XCTestCase {
         tap(.space)
     }
 
+    /// Types `word` and a space through the keys, each capital after a shift press `up` of the
+    /// way from shift's centre to its top edge, under A (1 is the edge).
+    private func typeShiftSlip(_ word: String, up: CGFloat) -> String {
+        while target.hasText { target.deleteBackward() }
+        engine.configureForField()
+        for ch in word {
+            if ch.isUppercase {
+                let shift = engine.layout.key(.shift)!.frame, a = engine.layout.key(.character("a"))!.frame
+                let point = CGPoint(x: min(a.midX, shift.maxX - 2), y: shift.midY - up * (shift.height / 2 - 1))
+                XCTAssertEqual(engine.layout.hitTest(point)?.kind, .shift)
+                tap(at: point)
+            }
+            tap(.character(ch.lowercased()))
+        }
+        tap(.space)
+        return target.text
+    }
+
+    /// Where the shift press landed decides between a missed A and a capital alone, on the
+    /// phone, the Duo and its split keyboard.
+    func testAShiftPressNearAReadsAsAMissedA() throws {
+        try useDecoder()
+        for layout in [(393.0, KeyboardPosture.phone), (655, .unfoldedTall), (951, .unfoldedWide)] {
+            engine.width = layout.0
+            engine.posture = layout.1
+            for (typed, edge, centre) in [("lUnch", "launch ", "lunch "), ("rIse", "raise ", "rise "), 
+                                          // "reply" is so much commoner that it wins even there.
+                                          ("replY", "reply ", "reply "),
+                                          ("updTe", "update ", "update "), ("eSy", "easy ", "eSy "), ("tB", "tab ", "tB "),
+                                          ("cheCked", "checked ", "checked "), ("fileName", "fileName ", "fileName "),
+                                          ("iPhone", "iPhone ", "iPhone "), ("kB", "kB ", "kB ")] {
+                XCTAssertEqual(typeShiftSlip(typed, up: 1), edge, "\(typed) at the edge, \(layout)")
+                XCTAssertEqual(typeShiftSlip(typed, up: 0), centre, "\(typed) at the centre, \(layout)")
+            }
+        }
+    }
+
+    func testAShiftPressIsForgottenOutsideItsWord() throws {
+        try useDecoder()
+        _ = typeShiftSlip("lUnch", up: 1)
+        XCTAssertEqual(engine.autocorrect.shiftTap?.after, "l")
+        tap(.shift)
+        XCTAssertNil(engine.autocorrect.shiftTap, "a press between words is no slip")
+        tap(.character("l"))
+        let shift = engine.layout.key(.shift)!.frame, u = engine.layout.key(.character("u"))!.frame
+        engine.touchBegan(id: 1, at: CGPoint(x: shift.midX, y: shift.midY))
+        engine.touchMoved(id: 1, to: CGPoint(x: u.midX, y: u.midY))
+        engine.touchEnded(id: 1, at: CGPoint(x: u.midX, y: u.midY))
+        XCTAssertTrue(target.text.hasSuffix("LU"))
+        XCTAssertNil(engine.autocorrect.shiftTap, "slid to a letter: a capital you meant")
+        target.keyboardType = .emailAddress
+        engine.configureForField()
+        tap(.character("l"))
+        tap(.shift)
+        XCTAssertNil(engine.autocorrect.shiftTap, "nothing kept in a field that takes no words")
+    }
+
     /// A slash takes one of Spatial autocorrect's readings only when the taps landed near
     /// enough the fix's keys to have meant them: a tap squarely on a key may be a name.
     func testASlashTakesAReadingOnlyWhenItsTapsLandedNearItsKeys() throws {

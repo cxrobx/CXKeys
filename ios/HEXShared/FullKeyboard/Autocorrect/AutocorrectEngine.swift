@@ -131,6 +131,8 @@ final class AutocorrectEngine {
     var decoderTaps: [CGPoint]? {
         didSet { partner?.decoderTaps = decoderTaps }
     }
+    /// The last shift press inside a word, for `strayShiftFix`; nil once it slid to a letter.
+    var shiftTap: ShiftTap? { didSet { partner?.shiftTap = shiftTap } }
     /// German nouns' shares of capitalised uses (`de.capitals`, beside the German model): the
     /// keyboard reads it with the German model, and a German word before that reads it itself;
     /// never for another language. Tests set their own list.
@@ -461,6 +463,7 @@ final class AutocorrectEngine {
         engine.decoderBaselineKeys = decoderBaselineKeys
         engine.decoderGeometricKeys = decoderGeometricKeys
         engine.decoderTaps = decoderTaps
+        engine.shiftTap = shiftTap
         engine.typingLM = typingLM
         engine.typingLMReadsField = typingLMReadsField
         engine.recordsNeuralDiagnostic = recordsNeuralDiagnostic

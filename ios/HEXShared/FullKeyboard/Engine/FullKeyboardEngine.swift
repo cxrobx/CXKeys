@@ -686,6 +686,7 @@ final class FullKeyboardEngine {
             if !capsLockHolds {
                 shift.shiftDown(now: clock())
             }
+            noteShiftTap(at: point)
             logState("shift_key")
         case .delete:
             deleteBackward()
@@ -944,6 +945,7 @@ final class FullKeyboardEngine {
         case .shift:
             // Hold shift, slide to a letter, let go: a capital, as on Apple's keyboard.
             if let under = slideTarget(for: touch, at: point) {
+                autocorrect.shiftTap = nil
                 commitCharacter(under, at: point)
             }
             shift.shiftUp()

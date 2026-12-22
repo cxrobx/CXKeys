@@ -305,6 +305,12 @@ alone may be a term's, so after a capital first letter ("NumPy") or where two wo
 ("fileName" stays, "toDay" -> "today") the word must be a very common one. Known spellings ("GitHub"), your
 own words, "i", "e" or "x" before the capital ("iPhone") and initials with a plural
 ("PDFs") stay. Conservative applies this fix too.
+Where the shift press landed decides between two readings (`missedLetterTapCost`, the
+decoder's own tap spread): near A's key "lUnch" is "launch", at shift's centre "lunch". A
+letter nearly hit is also put back after "i", "e" or "x" ("eSy" -> "easy") and in rarer short
+words ("tB" -> "tab"). Only the last press is kept, in memory and only for its word, never in a
+field that takes no words, and a press slid to a letter is a capital you meant. A much
+commoner word still wins at the edge ("replY" is "reply", not "replay").
 
 The language model weighs the model's `TypingDecoder.Parameters.candidates` nearest words
 for a word (5: widening the whole pool to 8, 10, 12 or 16 read more held-out words wrong

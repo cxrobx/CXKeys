@@ -79,6 +79,30 @@ extension AutocorrectEngine {
     /// two words join ("fileName") it takes a very common word.
     static let strayShiftCost = 14.0
     static let termLikeCost = 9.5
+    /// What a shift press that missed no letter costs, in nats, against a missed letter's
+    /// distance from the press (`missedLetterTapCost`: about 2 at shift's edge beside the
+    /// letter, over 7 at shift's centre). A letter cheaper than this was nearly hit.
+    static let strayShiftTapCost = 4.5
+    /// The rarest word of two or three typed letters a nearly hit letter may make ("tB" -> "tab").
+    static let nearlyHitCost = 12.0
+
+    /// A shift press inside a word: the letters typed before it, and where it landed on the
+    /// unsplit keyboard, as `decoderTaps` are.
+    struct ShiftTap: Equatable {
+        var after: String
+        var point: CGPoint
+    }
+
+    /// How far, in nats, a shift press landed from `letter`'s key, by the decoder's own spread
+    /// of taps; infinite when shift isn't beside that key (an iPad's right-hand one).
+    private func missedLetterTapCost(_ letter: Character, at point: CGPoint) -> Double {
+        guard let keys = decoderGeometricKeys ?? decoderKeys, let centre = keys.centres[letter],
+              keys.pitch.width > 0, keys.pitch.height > 0 else { return Self.strayShiftTapCost }
+        let spread = decoder?.parameters ?? TypingDecoder.Parameters()
+        let dx = Double((point.x - centre.x) / keys.pitch.width), dy = Double((point.y - centre.y) / keys.pitch.height)
+        guard abs(dx) <= 2.5 else { return .infinity }
+        return (dx * dx / (spread.sigmaX * spread.sigmaX) + dy * dy / (spread.sigmaY * spread.sigmaY)) / 2
+    }
 
     /// One capital inside a word that a slip on shift put there. Shift sits under A and beside
     /// Z, so a miss drops that letter and capitalises the next one ("UpdTe" -> "Update", "thT"
@@ -87,11 +111,15 @@ extension AutocorrectEngine {
     /// typing model finds common. Terms anyone spells with that capital stay ("GitHub", "McDonald",
     /// "PDFs"), as do names in code: most words joined at the capital ("fileName"), or "i", "e"
     /// or "x" before it ("iPhone", "eMail").
+    ///
+    /// Where the shift press landed (`shiftTap`), when known, weighs the readings: near the
+    /// missed letter's key "lUnch" is "launch", at shift's centre "lunch". A letter nearly hit
+    /// also counts after "i", "e" or "x" ("eSy" -> "easy") and in rarer short words.
     func strayShiftFix(for token: String) -> String? {
         let letters = Array(token), lower = token.lowercased()
         let inner = letters.indices.dropFirst().filter { letters[$0].isUppercase }
         guard inner.count == 1, let at = inner.first, letters.allSatisfy(\.isLetter),
-              !(at == 1 && ["i", "e", "x"].contains(letters[0])), lower != "oauth",
+              lower != "oauth",
               // "IDs", "PRs": initials and a plural.
               !(letters.count == 3 && letters[0].isUppercase && at == 1 && letters[2] == "s"),
               // Never `knowsAsTyped`: iOS's dictionary takes "tHe" and "dTa" for words.
@@ -114,14 +142,23 @@ extension AutocorrectEngine {
             && (tail.count == 1 || cost(tail, Self.strayShiftCost) != nil)
         // Units and initials crowd the short ones ("kB", "NaN", "DoS").
         let missedLimit = letters.count == 2 ? 9.0 : letters.count == 3 ? 11.0 : Self.strayShiftCost
+        let prefixed = at == 1 && ["i", "e", "x"].contains(letters[0])
+        let tap = shiftTap.flatMap { $0.after == String(letters.prefix(at)) ? $0.point : nil }
         let termLike = joined || (letters[0].isUppercase && at > 1)
         let capitalLimit = letters.count == 3 ? 9.0 : termLike ? Self.termLikeCost : Self.strayShiftCost
 
-        var candidates = keysBesideShift.map { (word: head + String($0) + tail, limit: missedLimit) }
-        if letters.count > 3 || (letters.count == 3 && at == 1) { candidates.append((lower, capitalLimit)) }
+        var candidates: [(word: String, limit: Double, tapCost: Double)] = keysBesideShift.compactMap { letter in
+            let tapCost = tap.map { missedLetterTapCost(letter, at: $0) } ?? 0
+            let nearlyHit = tap != nil && tapCost < Self.strayShiftTapCost
+            guard tapCost.isFinite, nearlyHit || !prefixed else { return nil }
+            return (head + String(letter) + tail, nearlyHit ? max(missedLimit, Self.nearlyHitCost) : missedLimit, tapCost)
+        }
+        if !prefixed, letters.count > 3 || (letters.count == 3 && at == 1) {
+            candidates.append((lower, capitalLimit, tap == nil ? 0 : Self.strayShiftTapCost))
+        }
         var best: (word: String, cost: Double)?
-        for (word, limit) in candidates where mayOffer(word, after: previous) {
-            if let cost = cost(word, limit), cost < best?.cost ?? .infinity { best = (word, cost) }
+        for (word, limit, tapCost) in candidates where mayOffer(word, after: previous) {
+            if let cost = cost(word, limit).map({ $0 + tapCost }), cost < best?.cost ?? .infinity { best = (word, cost) }
         }
         return best.map { cased($0.word, typed: token) }
     }
