@@ -75,6 +75,13 @@ nonisolated enum MicrophoneRoute {
         return nil
     }
 
+    /// A car or Bluetooth audio device, input or output. WebKit's capture can put one in call
+    /// audio whatever microphone it records from, and a car then pauses its own music, which
+    /// `isOtherAudioPlaying` never reports.
+    static func isCarOrBluetooth(_ port: AVAudioSession.Port) -> Bool {
+        [.carAudio, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains(port)
+    }
+
     /// The warm session's keepalive, which holds the microphone between dictations: always the
     /// iPhone's, so a warm session never keeps a car or headset in call audio for its minutes.
     /// Each dictation moves to its own input as it starts.

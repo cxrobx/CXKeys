@@ -361,7 +361,7 @@ struct DictationSettingsPage: View {
                 if #available(iOS 26.0, *) {
                     SettingsToggleRow(
                         title: String(localized: "Mic on with keyboard"),
-                        detail: String(localized: "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up, except while music plays."),
+                        detail: String(localized: "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up. Stays off while music plays or a car or Bluetooth audio is connected."),
                         isOn: $micWithKeyboard
                     )
 

@@ -239,6 +239,11 @@ final class KeyboardLocalDictation {
     private var capture: KeyboardWebCapture?
     /// Another app played audio as this capture began, which WebKit's capture interrupts.
     private var otherAudioAtStart = false
+    /// A car or Bluetooth device was connected as this capture began: the microphone closes with
+    /// the dictation, so a car's music isn't held paused.
+    private var carOrBluetoothAtStart = false
+    /// `openMicrophoneIfWanted` found one as the keyboard showed, maybe connected for calls only.
+    private var carOrBluetoothWithKeyboard = false
     /// What the running start asked its page for, for the page that replaces a stalled one.
     private var startOptions: StartOptions?
 
@@ -265,20 +270,22 @@ final class KeyboardLocalDictation {
     static let standbyDuration: TimeInterval = 300
 
     /// How long this stop keeps the microphone open: never while the keyboard hides, when the
-    /// capture paused other audio (it resumes as soon as the microphone closes), on a Bluetooth
-    /// input (it would hold headphones in call audio), or for a second keyboard's web view.
+    /// capture paused other audio (it resumes as soon as the microphone closes), with a car or
+    /// Bluetooth device connected (it could hold it in call audio), or for a second keyboard's web view.
     private var lingerAfterStop: TimeInterval {
-        guard !keyboardHiding, !otherAudioAtStart, !Self.pendingOtherAudioResume,
+        guard !keyboardHiding, !otherAudioAtStart, !carOrBluetoothAtStart, !Self.pendingOtherAudioResume,
               lastMicrophone != .bluetooth, let capture, capture === Self.sharedCapture else { return 0 }
         return KeyboardMicStandbySettings().isEnabled ? Self.standbyDuration : Self.lingerAfterDictation
     }
 
     /// Mic on with keyboard: opens the microphone as the keyboard shows, without recording, so
     /// the first dictation reuses it instead of waiting for WebKit to open it. Not while other
-    /// audio plays (WebKit's capture doesn't mix and would pause it), on a Bluetooth input, or
+    /// audio plays (WebKit's capture doesn't mix and would pause it), with a car or Bluetooth
+    /// device connected (a car can take the capture for a call and pause its own music), or
     /// while a dictation runs; the page must be prepared (`prepare(in:)`, which checks memory).
     func openMicrophoneIfWanted(microphone: MicrophoneChoice) {
         standbyWhenLoaded = nil
+        carOrBluetoothWithKeyboard = false
         guard canOpenMicrophone(microphone), let capture else { return }
         guard capture.isLoaded else {
             // Asked again, with every check, once the page has loaded (`handleIdle`).
@@ -289,6 +296,13 @@ final class KeyboardLocalDictation {
         Self.audioSessionQueue.async { [weak self, weak capture] in
             if AVAudioSession.sharedInstance().isOtherAudioPlaying {
                 KeyboardProbeLog.shared.write("microphone left closed with the keyboard: other audio is playing")
+                return
+            }
+            if AVAudioSession.sharedInstance().findsCarOrBluetooth() {
+                KeyboardCaptureTrace.shared.write("microphone left closed with the keyboard: car or Bluetooth connected")
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.carOrBluetoothWithKeyboard = true }
+                }
                 return
             }
             let input = Self.microphone(for: microphone, voiceIsolation: voiceIsolationEnabled)
@@ -699,12 +713,14 @@ final class KeyboardLocalDictation {
         Self.audioSessionQueue.async { [weak self, weak capture] in
             log.write("start(web\(label)): mic=\(Self.describe(AVAudioApplication.shared.recordPermission)) app=\(appAllowed ? "granted" : "no") speech=\(Self.describe(SFSpeechRecognizer.authorizationStatus())) \(KeyboardProbeLog.memory())")
             let otherAudio = AVAudioSession.sharedInstance().isOtherAudioPlaying
+            let carOrBluetooth = AVAudioSession.sharedInstance().routesToCarOrBluetooth
             let input = Self.microphone(for: microphone, voiceIsolation: voiceIsolationEnabled)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, let capture, self.capture === capture,
                           self.advanceFromAudioSession(jobID: jobID) else { return }
                     self.otherAudioAtStart = self.otherAudioAtStart || otherAudio
+                    self.carOrBluetoothAtStart = carOrBluetooth || self.carOrBluetoothWithKeyboard
                     let options = StartOptions(
                         input: input?.name,
                         builtInFallback: microphone != .bluetooth,

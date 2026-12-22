@@ -4746,6 +4746,23 @@ final class AudioSessionSetupTests: XCTestCase {
         }
     }
 
+    /// A car playing its own music may be connected for calls only, so nothing on the
+    /// iPhone plays and only a category that allows hands-free lists it.
+    func testFindsACarConnectedForCallsOnlyAndPutsTheCategoryBack() {
+        for (connected, found) in [([iPhoneMic, bluetoothCar], true), ([iPhoneMic, carPlay], true),
+                                   ([iPhoneMic, airPods], true), ([iPhoneMic, wiredHeadset], false), ([iPhoneMic], false)] {
+            let session = FakeAudioSession()
+            session.connected = connected
+            let before = (session.category, session.mode, session.categoryOptions)
+            XCTAssertEqual(session.findsCarOrBluetooth(), found, "\(connected.map(\.name))")
+            XCTAssertEqual(session.category, before.0)
+            XCTAssertEqual(session.mode, before.1)
+            XCTAssertEqual(session.categoryOptions, before.2)
+        }
+        XCTAssertTrue(MicrophoneRoute.isCarOrBluetooth(.bluetoothA2DP))
+        XCTAssertFalse(MicrophoneRoute.isCarOrBluetooth(.builtInSpeaker))
+    }
+
     func testTheSessionPrefersTheChosenInputAndTheKeepaliveTheIPhones() throws {
         let cases: [(MicrophoneChoice?, [Microphone], AVAudioSession.Port)] = [
             (.automatic, [iPhoneMic, carPlay], .carAudio),

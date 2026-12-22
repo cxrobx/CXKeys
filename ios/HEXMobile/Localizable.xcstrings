@@ -1939,12 +1939,12 @@
         }
       }
     },
-    "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up, except while music plays." : {
+    "The keyboard opens the mic as it appears, so the first word is never cut off. Shows iOS’s orange mic indicator while the keyboard is up. Stays off while music plays or a car or Bluetooth audio is connected." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "键盘出现时即打开麦克风，第一个字不会被截掉。键盘显示期间会显示 iOS 的橙色麦克风指示灯，播放音乐时除外。"
+            "value" : "键盘出现时即打开麦克风，第一个字不会被截掉。键盘显示期间会显示 iOS 的橙色麦克风指示灯。播放音乐或连接车载、蓝牙音频时保持关闭。"
           }
         }
       }

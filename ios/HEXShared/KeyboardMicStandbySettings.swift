@@ -5,7 +5,7 @@ import Foundation
 /// the keyboard shows (`KeyboardLocalDictation.openMicrophoneIfWanted`), without recording, so
 /// even the first dictation starts at once instead of losing its first word while WebKit opens
 /// the microphone. iOS's orange dot shows while it is open. It is skipped while other audio
-/// plays (WebKit's capture would pause it) and on a Bluetooth microphone.
+/// plays (WebKit's capture would pause it) and while a car or Bluetooth audio is connected.
 nonisolated struct KeyboardMicStandbySettings {
     static let enabledKey = "settings.keyboardMicStandby"
 

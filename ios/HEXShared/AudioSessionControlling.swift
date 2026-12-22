@@ -10,6 +10,8 @@ protocol AudioSessionControlling: AnyObject {
     var microphones: [Microphone] { get }
     /// The inputs currently active on the audio route.
     var currentInputs: [Microphone] { get }
+    /// The kinds of output currently active on the audio route.
+    var currentOutputPorts: [AVAudioSession.Port] { get }
     /// Whether the active Bluetooth input port has full-bandwidth high-quality recording enabled
     /// (`bluetoothMicrophoneExtension?.highQualityRecording.isEnabled` on iOS 26+); nil when no
     /// Bluetooth microphone extension applies.
@@ -27,6 +29,30 @@ protocol AudioSessionControlling: AnyObject {
 }
 
 extension AudioSessionControlling {
+    var currentOutputPorts: [AVAudioSession.Port] { [] }
+
+    /// Whether a car or Bluetooth audio device is on the route now.
+    var routesToCarOrBluetooth: Bool {
+        (currentOutputPorts + (currentInputs + microphones).map(\.port))
+            .contains(where: MicrophoneRoute.isCarOrBluetooth)
+    }
+
+    /// Whether a car or Bluetooth audio device is connected, even one the route doesn't show: a
+    /// car playing its own music may be connected for calls only, and iOS lists its hands-free
+    /// microphone only to a category that allows it. Sets that category for a moment, so only
+    /// for a session that isn't active, which leaves the call link closed.
+    func findsCarOrBluetooth() -> Bool {
+        if routesToCarOrBluetooth { return true }
+        let previous = (category, mode, categoryOptions)
+        do {
+            try setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothA2DP, .allowBluetoothHFP])
+        } catch {
+            return false
+        }
+        defer { try? setCategory(previous.0, mode: previous.1, options: previous.2) }
+        return routesToCarOrBluetooth
+    }
+
     var isBluetoothHighQualityRecordingEnabled: Bool? { nil }
     func setAllowHapticsAndSystemSoundsDuringRecording(_ inValue: Bool) throws {}
     func setPrefersNoInterruptionsFromSystemAlerts(_ inValue: Bool) throws {}
@@ -39,6 +65,10 @@ extension AVAudioSession: AudioSessionControlling {
 
     var currentInputs: [Microphone] {
         currentRoute.inputs.map(Microphone.init)
+    }
+
+    var currentOutputPorts: [AVAudioSession.Port] {
+        currentRoute.outputs.map(\.portType)
     }
 
     var isBluetoothHighQualityRecordingEnabled: Bool? {

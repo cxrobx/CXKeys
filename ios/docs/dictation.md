@@ -46,8 +46,10 @@ with keyboard** (off by default, `KeyboardMicStandbySettings`) opens the microph
 keyboard shows, without recording (`KeyboardLocalDictation.openMicrophoneIfWanted`, the page's
 `hexStandby`), and keeps it open 5 minutes from the keyboard showing or the last dictation
 (`standbyDuration`, which then replaces the 45 s); the first dictation reuses it. It is
-skipped while other audio plays, on a Bluetooth input, without the memory a first dictation
-needs, and in a warm session (which records in Hex); asked before the page has loaded, it
+skipped while other audio plays, while a car or Bluetooth audio device is connected
+(`findsCarOrBluetooth`: a car can take WebKit's capture for a call and pause its own music, which
+`isOtherAudioPlaying` can't see; the microphone doesn't linger after a dictation there either),
+without the memory a first dictation needs, and in a warm session (which records in Hex); asked before the page has loaded, it
 waits for the load and checks all of that again. It closes on everything above. Until the first
 real PCM audio buffer arrives, the keyboard shows a calm starting state
 (dim resting dots and a spinner in Done's spot, with ✕ active to cancel) and
