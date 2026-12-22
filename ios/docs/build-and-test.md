@@ -15,6 +15,13 @@ microphone (the microphone kept open between dictations, its reuse and lead-in, 
 it closes); the simulator's WebKit uses a mock microphone, so this is where that logic is
 checked.
 
+`CXKeysUITests/testStalledMicrophoneStartsAgain` stalls the real keyboard's capture page in a
+simulator (through `capture-debug.js`) and checks that it starts again by itself. It is skipped
+unless `TEST_RUNNER_CX_APP_GROUP` names the App Group's folder
+(`simctl get_app_container <SIM_UDID> com.cx.cxkeys group.com.cx.cxkeys`), and needs CXKeys as
+the simulator's keyboard with Full Access ([verification.md](verification.md)) and the
+microphone (`simctl privacy <SIM_UDID> grant microphone com.cx.cxkeys`).
+
 The emoji index files are generated and committed: after changing
 `scripts/emoji-aliases-en.txt` or the sources, run `scripts/build-emoji-data.py`
 (it downloads the pinned Unicode and CLDR files, or reads them from `--sources`).

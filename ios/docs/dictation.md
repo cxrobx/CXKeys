@@ -1071,6 +1071,16 @@ app, a warm session and the Action Button each kept 59.8 s.
   250 ms for a context that went quiet) before it lets the microphone go, so the
   spinner shows that much later; a start meanwhile waits for it. The keyboard
   hiding still finishes at once.
+- An in-keyboard start that stalls tries once more by itself, with a new web view and page
+  (`KeyboardLocalDictation.restartCapture`), in the same dictation: when the page's
+  `AudioContext` hasn't run, or its open microphone has sent nothing, after 1.5 s (3 s on a
+  Bluetooth input), or when the page hasn't answered after 3 s (4.5 s). The second try has the
+  usual 6 s before the keyboard says it couldn't use the microphone. A microphone kept open
+  between dictations is reused only while its audio still comes (a buffer in the last 0.5 s),
+  and a stop waits at most 250 ms for the context to close: a close WebKit never answered used
+  to hold up every start after it. `keyboard-capture-timing.log` in the App Group
+  (`KeyboardCaptureTrace`, every build, at most 64 KB) keeps each start's times and stages,
+  never words or device names.
 - An in-keyboard capture that another sound interrupts waits for it instead
   of ending: a notification, an alarm or a call takes the audio session, and
   WebKit interrupts or suspends the capture page's `AudioContext` and mutes

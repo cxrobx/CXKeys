@@ -356,4 +356,112 @@ final class CXKeysUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// Adds CXKeys in Settings > General > Keyboard > Keyboards, as iOS runs no other keyboard.
+    private func addKeyboardIfNeeded() throws {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.terminate()
+        settings.launch()
+        defer { settings.terminate() }
+        func open(_ name: String) throws {
+            let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", name, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.staticText.rawValue)).firstMatch
+            for _ in 0..<6 where !(row.waitForExistence(timeout: 3) && row.isHittable) { settings.swipeUp(velocity: .slow) }
+            guard row.exists else { XCTFail("Settings has no \(name)\n" + settings.debugDescription); throw XCTSkip(name) }
+            row.tap()
+        }
+        try open("General")
+        try open("Keyboard")
+        let keyboards = settings.cells["KEYBOARDS"].firstMatch
+        XCTAssertTrue(keyboards.waitForExistence(timeout: 5))
+        keyboards.tap()
+        let ours = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'CXKeys'")).firstMatch
+        if ours.waitForExistence(timeout: 3) { return }
+        let add = settings.cells.matching(NSPredicate(format: "label BEGINSWITH 'Add New Keyboard'")).firstMatch
+        guard add.waitForExistence(timeout: 5) else { XCTFail(settings.debugDescription); return }
+        add.tap()
+        // Not offered: it is already added, under a name this list doesn't show.
+        guard ours.waitForExistence(timeout: 5) else { return }
+        for _ in 0..<6 where !ours.isHittable { settings.swipeUp(velocity: .slow) }
+        ours.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5), settings.debugDescription)
+    }
+
+    /// The real keyboard's microphone start with a capture page whose audio never runs: it
+    /// starts again by itself with a new page and records, and so does a dictation after it.
+    /// Needs a simulator with CXKeys as its keyboard, Full Access and the microphone, and the
+    /// App Group's folder in `CX_APP_GROUP` (`docs/build-and-test.md`).
+    func testStalledMicrophoneStartsAgain() throws {
+        guard let path = ProcessInfo.processInfo.environment["CX_APP_GROUP"] else {
+            throw XCTSkip("CX_APP_GROUP isn't set")
+        }
+        continueAfterFailure = false
+        let script = URL(fileURLWithPath: path).appendingPathComponent("capture-debug.js")
+        let log = URL(fileURLWithPath: path).appendingPathComponent("keyboard-capture-timing.log")
+        func lines() -> [String] { ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func wait(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end {
+                if condition() { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return condition()
+        }
+        try addKeyboardIfNeeded()
+        let app = XCUIApplication()
+        app.launchArguments = ["--snap-state", "hosted-keyboard", "--keyboard", "full"]
+        app.launch()
+        defer { app.terminate() }
+        // The full keyboard's Hex key or the dictation bar's Dictate, not iOS's own microphone.
+        let dictate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dictate with CXKeys' OR (label == 'Dictate' AND identifier != 'dictation')")).firstMatch
+        let cancel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
+        // iOS can give a keyboard extension's elements in the keyboard's own coordinates, so a
+        // plain tap misses: the keyboard starts this far under the middle of the stage's field.
+        let field = app.textFields.firstMatch
+        func tapInKeyboard(_ element: XCUIElement) {
+            let frame = element.frame
+            let onScreen = frame.minY > field.frame.midY
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX, dy: frame.midY + (onScreen ? 0 : field.frame.midY + 34.75)))
+                .tap()
+        }
+        // iOS opens on its own keyboard until CXKeys has been picked with the globe key once.
+        let globe = app.buttons["Next keyboard"].firstMatch
+        for _ in 0..<4 where !dictate.waitForExistence(timeout: 6) {
+            // Switching to CXKeys can start a dictation by itself.
+            if cancel.exists { tapInKeyboard(cancel) } else if globe.exists { globe.tap() }
+        }
+        guard dictate.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        // The page loads after the keyboard's first frame, and the script runs only in a page.
+        Thread.sleep(forTimeInterval: 3)
+        for (name, stall, reason) in [
+            ("context", "AudioContext.prototype.resume = () => new Promise(() => {}); Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' });", "Stalled: audio context"),
+            ("request", "navigator.mediaDevices.getUserMedia = () => new Promise(() => {});", "no audio after"),
+            ("healthy", "", ""),
+        ] {
+            if !stall.isEmpty {
+                try stall.write(to: script, atomically: true, encoding: .utf8)
+                XCTAssertTrue(wait(10) { !FileManager.default.fileExists(atPath: script.path) }, "\(name): the page never ran the script")
+            }
+            let before = lines().count
+            XCTAssertTrue(dictate.waitForExistence(timeout: 15), name)
+            tapInKeyboard(dictate)
+            XCTAssertTrue(wait(12) { lines().dropFirst(before).contains { $0.contains("first audio after") } }, "\(name): \(lines().dropFirst(before))")
+            let seen = Array(lines().dropFirst(before))
+            XCTAssertEqual(seen.contains { $0.contains("starting again with a new page") }, !stall.isEmpty, "\(name): \(seen)")
+            if !stall.isEmpty {
+                XCTAssertTrue(seen.contains { $0.contains("stalled (\(reason)") }, "\(name): \(seen)")
+                XCTAssertTrue(seen.contains { $0.hasSuffix("second page") }, "\(name): \(seen)")
+            }
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Recording after \(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5), name)
+            tapInKeyboard(cancel)
+        }
+        let timing = XCTAttachment(string: lines().joined(separator: "\n"))
+        timing.name = "Timing log"
+        timing.lifetime = .keepAlways
+        add(timing)
+    }
 }

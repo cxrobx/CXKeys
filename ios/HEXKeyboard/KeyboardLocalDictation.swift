@@ -104,6 +104,8 @@ final class KeyboardLocalDictation {
         var resources: CaptureResources
         var loudness: Float = -62
         var stopRequested = false
+        /// This start already moved to a new page once (`restartCapture`).
+        var restarted = false
     }
 
     @MainActor
@@ -237,6 +239,21 @@ final class KeyboardLocalDictation {
     private var capture: KeyboardWebCapture?
     /// Another app played audio as this capture began, which WebKit's capture interrupts.
     private var otherAudioAtStart = false
+    /// What the running start asked its page for, for the page that replaces a stalled one.
+    private var startOptions: StartOptions?
+
+    private struct StartOptions {
+        let input: String?
+        let builtInFallback: Bool
+        let voiceIsolation: Bool
+        /// How long the page gives its audio before it says it stalled. Headphones take longer
+        /// to switch to their microphone.
+        var stallAfter: TimeInterval { builtInFallback ? 1.5 : 3 }
+        /// A page that says nothing at all by then is replaced (a microphone request or a page
+        /// that never answers).
+        var unansweredAfter: TimeInterval { builtInFallback ? 3 : 4.5 }
+    }
+
     /// Settings › Microphone as the last dictation started.
     private var lastMicrophone: MicrophoneChoice = .automatic
     /// After a dictation ends with Done or a released hold, the page keeps the microphone open
@@ -688,15 +705,88 @@ final class KeyboardLocalDictation {
                     guard let self, let capture, self.capture === capture,
                           self.advanceFromAudioSession(jobID: jobID) else { return }
                     self.otherAudioAtStart = self.otherAudioAtStart || otherAudio
-                    capture.start(
-                        microphone: input?.name,
+                    let options = StartOptions(
+                        input: input?.name,
                         builtInFallback: microphone != .bluetooth,
                         voiceIsolation: voiceIsolationEnabled
                     )
+                    self.startOptions = options
+                    KeyboardCaptureTrace.shared.write(
+                        "start\(label): audio session set in \(Self.milliseconds(since: requestedTime)) ms, page \(capture.isLoaded ? "loaded" : "loading")\(otherAudio ? ", other audio playing" : "")"
+                    )
+                    capture.start(
+                        microphone: options.input,
+                        builtInFallback: options.builtInFallback,
+                        voiceIsolation: options.voiceIsolation,
+                        stallAfter: options.stallAfter
+                    )
+                    DispatchQueue.main.asyncAfter(deadline: .now() + options.unansweredAfter) { [weak self] in
+                        self?.restartCapture(jobID: jobID, reason: "no audio after \(options.unansweredAfter) s")
+                    }
                 }
             }
         }
         return jobID
+    }
+
+    nonisolated private static func milliseconds(since time: TimeInterval) -> Int {
+        Int((Date().timeIntervalSince1970 - time) * 1000)
+    }
+
+    /// A start whose page stalled (WebKit's audio never ran, or an open microphone sent nothing)
+    /// goes on, once, with a new web view and page: the same dictation, before it heard anything.
+    /// False when there is nothing to restart, or it already was: the caller fails it, or
+    /// `healIfStalled` does.
+    @discardableResult
+    private func restartCapture(jobID: String, reason: String) -> Bool {
+        let current: CapturingState
+        switch session {
+        case .armed(.capturing(let state)), .active(let state): current = state
+        default: return false
+        }
+        // A capture another sound interrupted waits for it instead (`KeyboardCaptureWatch`).
+        guard current.job.id == jobID, !current.restarted, !current.stopRequested, !keyboardHiding,
+              current.watch.interruptedSince == nil,
+              let options = startOptions, let stalled = capture, let host = stalled.host else { return false }
+        let timeline: CaptureTimeline
+        switch current.resources {
+        case .awaitingPage(let started), .awaitingFirstAudio(_, let started): timeline = started
+        case .awaitingAudioSession, .streaming: return false
+        }
+        let headroom = os_proc_available_memory()
+        guard headroom == 0 || headroom >= Self.restartHeadroomNeeded else {
+            KeyboardCaptureTrace.shared.write("stalled (\(reason)): no memory to start again")
+            return false
+        }
+        KeyboardCaptureTrace.shared.write("stalled (\(reason)): starting again with a new page")
+        let wasShared = stalled === Self.sharedCapture
+        stalled.onEvent = nil
+        stalled.tearDown()
+        let fresh = KeyboardWebCapture(host: host)
+        capture = fresh
+        if wasShared {
+            Self.sharedCapture = fresh
+        } else {
+            Self.dedicatedCaptures[ownerID] = fresh
+        }
+        _ = mutateCapturing(jobID: jobID) { state in
+            state.resources.discard()
+            state.resources = .awaitingPage(timeline: timeline)
+            state.watch = KeyboardCaptureWatch(startedAt: Date().timeIntervalSince1970)
+            state.restarted = true
+        }
+        let requestedAt = Date(timeIntervalSince1970: current.requestedAt)
+        fresh.onEvent = { [weak self] event in
+            self?.handle(event, jobID: jobID, requestedAt: requestedAt)
+        }
+        // The second try has the whole watchdog (`KeyboardJobWatchdog.captureSilence`).
+        fresh.start(
+            microphone: options.input,
+            builtInFallback: options.builtInFallback,
+            voiceIsolation: options.voiceIsolation,
+            stallAfter: 0
+        )
+        return true
     }
 
     private func advanceFromAudioSession(jobID: String) -> Bool {
@@ -846,6 +936,7 @@ final class KeyboardLocalDictation {
                 switch state.resources {
                 case .awaitingFirstAudio(var sink, let timeline):
                     log.write("\(timeline.firstBuffer(at: now)) \(KeyboardProbeLog.memory())")
+                    KeyboardCaptureTrace.shared.write("first audio after \(Self.milliseconds(since: state.requestedAt)) ms\(state.restarted ? ", second page" : "")")
                     sink.append(data)
                     state.resources = .streaming(sink: sink, audioStartedAt: now)
                     stopAfterFirstChunk = state.stopRequested
@@ -865,6 +956,7 @@ final class KeyboardLocalDictation {
             _ = mutateCapturing(jobID: jobID) { state in
                 let into = String(format: "%.1f", pageState.at - requestedAt.timeIntervalSince1970)
                 log.write("page \(pageState.cause) at +\(into) s: \(pageState.summary)")
+                KeyboardCaptureTrace.shared.write("page \(pageState.cause): \(pageState.summary)")
                 switch state.watch.page(pageState, at: now) {
                 case .interrupted:
                     log.write("capture interrupted: waiting up to \(Int(KeyboardJobWatchdog.captureInterruption)) s for it to come back")
@@ -878,6 +970,15 @@ final class KeyboardLocalDictation {
             finishRecording(jobID: jobID)
         case .failed(let message):
             guard isCapturing(jobID) else { return }
+            if message.hasPrefix(KeyboardWebCapture.stalledPrefix) {
+                // Not from inside WebKit's callback: the restart takes this web view down.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.isCapturing(jobID), !self.restartCapture(jobID: jobID, reason: message) else { return }
+                    self.capture?.stop(discardPendingBuffer: true)
+                    self.fail(UserFacingError.Context.microphone.fallback, detail: "Web capture: \(message)")
+                }
+                return
+            }
             capture?.stop(discardPendingBuffer: true)
             fail(
                 message.hasPrefix("NotAllowedError") ? "Allow the microphone in CXKeys first" : UserFacingError.Context.microphone.fallback,
@@ -922,6 +1023,7 @@ final class KeyboardLocalDictation {
         setSession(.idle)
         releaseAudioSession()
         KeyboardProbeLog.shared.write("cancelled")
+        KeyboardCaptureTrace.shared.write("cancelled")
     }
 
     func stop() {
@@ -1069,6 +1171,7 @@ final class KeyboardLocalDictation {
                 }
                 finishRecording(jobID: state.job.id)
             } else {
+                KeyboardCaptureTrace.shared.write("timed out before any audio")
                 KeyboardProbeLog.shared.write("capture timed out after \(Int(now - state.watch.lastAudio)) s before first audio")
                 stopAndListenWhileIdleIfOwned()
                 fail(UserFacingError.Context.microphone.fallback, detail: "capture timed out before first audio")
@@ -1203,6 +1306,7 @@ final class KeyboardLocalDictation {
             )
             return
         }
+        KeyboardCaptureTrace.shared.write("stopped after \(String(format: "%.1f", seconds)) s")
         KeyboardProbeLog.shared.write("stopped after \(String(format: "%.1f", seconds)) s, frames=\(frames) \(KeyboardProbeLog.memory())")
         #if targetEnvironment(simulator)
         Self.keepForSimulator(file.url)
@@ -1248,6 +1352,7 @@ final class KeyboardLocalDictation {
                 let steps = await pipeline.run(heard, translationSource: language.locale.language)
                 let translated = steps.translated
                 let text = steps.formatted
+                KeyboardCaptureTrace.shared.write("transcribed in \(String(format: "%.2f", Date().timeIntervalSince(started))) s")
                 KeyboardProbeLog.shared.write("transcribed in \(String(format: "%.2f", Date().timeIntervalSince(started))) s: \(text.count) chars \(KeyboardProbeLog.memory())")
                 if let failure = steps.translationFailure {
                     KeyboardProbeLog.shared.write("pasted as spoken: \(failure.source)->\(failure.target) \(failure.reason.rawValue) \(failure.detail ?? "")")
@@ -1356,6 +1461,7 @@ final class KeyboardLocalDictation {
         endCaptureOwnership()
         releaseAudioSession()
         KeyboardProbeLog.shared.write("FAILED: \(detail ?? message) \(KeyboardProbeLog.memory())")
+        KeyboardCaptureTrace.shared.write("failed: \(detail ?? message)")
         setSession(.failed(message: message, until: Date().timeIntervalSince1970 + duration))
     }
 

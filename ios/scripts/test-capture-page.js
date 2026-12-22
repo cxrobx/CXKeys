@@ -13,13 +13,13 @@ const posts = []; let gumCalls = []; let tracks = [];
 let devices = [{kind:'audioinput', label:'iPhone Microphone', deviceId:'dev-iphone'}];
 class Track { constructor(id){ this.readyState='live'; this.muted=false; const d=devices.find(x=>x.deviceId===id)||devices[0]; this.label=d.label; this.id=d.deviceId; } stop(){ this.readyState='ended'; } getSettings(){ return {deviceId:this.id}; } }
 class Stream { constructor(id){ this.t=new Track(id); tracks.push(this.t);} getTracks(){return [this.t];} getAudioTracks(){return [this.t];} }
-let nodes = []; let failProcessor = false;
-class Ctx { constructor(){ this.sampleRate=16000; this.state='suspended'; } async resume(){ this.state='running'; } async close(){ this.state='closed'; }
+let nodes = []; let failProcessor = false; let hang = '';
+class Ctx { constructor(){ this.sampleRate=16000; this.state='suspended'; } async resume(){ if (hang==='resume-running') { this.state='running'; return new Promise(()=>{}); } if (hang==='resume') return new Promise(()=>{}); this.state='running'; } async close(){ if (hang==='close') return new Promise(()=>{}); this.state='closed'; }
   createMediaStreamSource(){ return {connect(){}, disconnect(){}}; }
   createScriptProcessor(n){ if (failProcessor) throw new Error('no processor'); const node={n, connect(){}, disconnect(){}, onaudioprocess:null}; nodes.push(node); return node; }
   get destination(){ return {}; } }
 global.AudioContext = Ctx;
-global.webkit = { messageHandlers: { hex: { postMessage: (m) => posts.push(m) } } };
+global.webkit = { messageHandlers: { hex: { postMessage: (m) => { if (m.type !== 'trace') posts.push(m); } } } };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { mediaDevices: {
   getUserMedia: async (c) => { gumCalls.push(JSON.stringify(c)); const ex = c.audio.deviceId && c.audio.deviceId.exact;
     if (ex && !devices.find(d=>d.deviceId===ex)) { const e = new Error('gone'); e.name='OverconstrainedError'; throw e; }
@@ -139,5 +139,32 @@ const samplesIn = (p) => Buffer.from(p.data,'base64').length/2;
   await hexStop(true);
   navigator.mediaDevices.ondevicechange();
   assert(Object.keys(api.known()).length === 0, 'a device change clears the known inputs');
+  // Stalls: WebKit leaves a promise unanswered, or an open microphone sends nothing.
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await hexStop(true); posts.length = 0; hang = 'resume';
+  await hexStart(null, true, false, 350, 0, undefined, 100);
+  hang = '';
+  assert(types().includes('error:Stalled: audio context suspended') && live() === 0 && !state().running, 'an audio context that never runs reports a stall and closes the microphone');
+  posts.length = 0; hang = 'resume-running';
+  await hexStart(null, true, false, 350, 0, undefined, 100);
+  assert(types().includes('started') && !types().some(t => t.startsWith('error')), 'a running context whose resume never answers goes on');
+  await hexStop(true); hang = '';
+  posts.length = 0; await hexStart(null, true, false, 350, 0, undefined, 100);
+  assert(types().includes('started'), 'the start after a stalled one works');
+  await wait(150);
+  assert(types().includes('error:Stalled: no audio from an open microphone'), 'an open microphone that sends nothing reports a stall');
+  await hexStop(true); posts.length = 0; await hexStart(null, true, false, 350, 0, undefined, 100); feed(0.5); await wait(150);
+  assert(!types().some(t => t.startsWith('error')), 'a capture that sends audio reports no stall');
+  hang = 'close'; q = hexStop(false, 0); feed(0.1); await q; hang = ''; posts.length = 0;
+  await hexStart(null, true, false, 350, 0, undefined, 100);
+  assert(types().includes('started'), 'a close that never returns does not hold up the next start');
+  feed(0.5); q = hexStop(false, 45000); feed(0.1); await q; feed(0.2);
+  g = gumCalls.length; await wait(600); posts.length = 0;
+  await hexStart(null, true, false, 350, 0, undefined, 100);
+  assert(gumCalls.length === g + 1 && live() === 1 && types().includes('started'), 'a lingering microphone gone silent is opened again, not reused');
+  await hexStop(true); posts.length = 0;
+  hang = 'resume'; await hexStart(null, true, false, 350, 0, undefined, 100); hang = '';
+  await hexStop(true); await wait(150);
+  assert(live() === 0 && !types().includes('started'), 'a stop after a stall leaves nothing open');
   console.log('ALL PASSED'); process.exit(0);
 })();

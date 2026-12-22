@@ -66,3 +66,39 @@ final class KeyboardProbeLog: @unchecked Sendable {
         #endif
     }
 }
+
+/// When in-keyboard dictation's microphone started, stalled and stopped, kept in every build so
+/// a dictation that hangs on a phone can be explained afterwards (`KeyboardProbeLog` is only in
+/// debug builds). Times and stages only: never what was said, a device's name or the field.
+/// It stays in the App Group, at most `KeyboardCaptureTrace.maximumBytes`.
+nonisolated final class KeyboardCaptureTrace: @unchecked Sendable {
+    static let shared = KeyboardCaptureTrace(
+        url: FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: KeyboardBridge.appGroup)?
+            .appendingPathComponent("keyboard-capture-timing.log")
+    )
+    static let maximumBytes = 64 * 1024
+
+    private let url: URL?
+    private let queue = DispatchQueue(label: "com.cx.cxkeys.capture-trace", qos: .utility)
+
+    init(url: URL?) { self.url = url }
+
+    func write(_ message: String) {
+        guard let url else { return }
+        let at = Date()
+        queue.async {
+            let line = Data("\(at.formatted(.iso8601.time(includingFractionalSeconds: true))) \(message)\n".utf8)
+            guard let handle = try? FileHandle(forWritingTo: url) else {
+                try? line.write(to: url)
+                return
+            }
+            let size = (try? handle.seekToEnd()) ?? 0
+            try? handle.write(contentsOf: line)
+            try? handle.close()
+            if size + UInt64(line.count) > UInt64(Self.maximumBytes) {
+                KeyboardProbeLog.trim(url, keeping: Self.maximumBytes / 2)
+            }
+        }
+    }
+}
