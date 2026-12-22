@@ -940,6 +940,10 @@ final class AutocorrectEngine {
             return ownReplacement(for: token)
         }
         let lean = languageLean(partner, token: token)
+        if lean <= 0, let fix = strayShiftFix(for: token) {
+            lastFixLanguage = language
+            return fix
+        }
         // One-letter words are left to the keyboard's own language: `UITextChecker` takes
         // every letter as a word, so English "i" would never become "I" beside French.
         if token.count >= 2, partner.knowsAsTyped(token), Self.hasVowel(token) {
@@ -1124,9 +1128,9 @@ final class AutocorrectEngine {
         // Leave ALL-CAPS acronyms (`API`, `PR`, `NYC`) alone unless matched in `UILexicon` above,
         // except unambiguous all-caps contractions/typos of 3+ letters (`DONT` -> `DON'T`, `TEH` -> `THE`).
         let isAllCaps = token.count >= 2 && token == token.uppercased() && token != token.lowercased()
-        // Leave camelCase / PascalCase identifiers (`HexKey`, `iOS`) alone.
+        // Leave camelCase / PascalCase identifiers (`HexKey`, `iOS`) alone, but not a slip on shift (`UpdTe`).
         let hasInternalCaps = token.dropFirst().contains(where: \.isUppercase) && !isAllCaps
-        if hasInternalCaps { return properNameSplit(token, before: beforeInput ?? token) }
+        if hasInternalCaps { return properNameSplit(token, before: beforeInput ?? token) ?? strayShiftFix(for: token) }
 
         // A word the same letters spell with an apostrophe ("id", "I'd"), chosen by the word
         // before when it says so clearly ("yes id" -> "yes I'd", "the id" stays). The next

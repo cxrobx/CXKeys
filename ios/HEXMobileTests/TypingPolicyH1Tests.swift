@@ -43,6 +43,35 @@ final class TypingPolicyH1Tests: XCTestCase {
         XCTAssertNil(replacement("andMary", ac, centered: true))
     }
 
+    /// A slip on shift: the letter beside it missed ("UpdTe"), or only a capital ("tHe").
+    func testStrayShiftInsideAWordIsFixed() throws {
+        let ac = try corrector()
+        for (token, expected) in [("UpdTe", "Update"), ("updTe", "update"), ("thT", "that"), ("whT", "what"), ("mKe", "make"),
+                                  ("cN", "can"), ("wS", "was"), ("StRt", "Start"), ("alreDy", "already"), ("orgNize", "organize"), ("domIn", "domain"), ("toDay", "today"),
+                                  ("siZe", "size"), ("siE", "size"), ("tHe", "the"), ("THe", "The"), ("THis", "This"), ("heLlo", "hello")] {
+            for centered in [true, false] { XCTAssertEqual(replacement(token, ac, centered: centered), expected, token) }
+        }
+        XCTAssertEqual(replacement("please updTe", ac, centered: true), "update")
+        let strip = ac.suggestions(beforeInput: "UpdTe", field: .text, autocorrectionType: .default)
+        XCTAssertEqual(strip.first { $0.willAutoReplace }?.replacement, "Update", "the strip shows what space puts in")
+        XCTAssertTrue(ac.isHighConfidenceFix("Update", for: "UpdTe"), "Conservative applies it too")
+        ac.setPartner(.french, available: ["en_US", "fr_FR"])
+        XCTAssertEqual(replacement("UpdTe", ac), "Update", "beside a second language")
+        XCTAssertEqual(replacement("tHe", ac), "the", "beside a second language")
+        ac.suppressAndKeep("UpdTe")
+        XCTAssertNil(replacement("UpdTe", ac), "a word you kept")
+    }
+
+    func testStrayShiftLeavesIntentionalCapitals() throws {
+        let ac = try corrector()
+        for token in ["iPhone", "iPad", "eBay", "eMail", "xRay", "iOS", "macOS", "GitHub", "YouTube", "McDonald", "MacBook", "OpenAI",
+                      "HexKey", "TypeScript", "JavaScript", "PyTorch", "NumPy", "LaTeX", "PhD", "NaN", "DoS", "IoT", "kB", "mB", "kW",
+                      "dB", "pH", "IDs", "PRs", "TVs", "PCs", "APIs", "PDFs", "planB", "fileName", "userName", "timeStamp", "dataBase",
+                      "setUp", "isActive", "onChange", "useState", "myApp", "DeShawn", "LaToya", "wXrd"] {
+            for centered in [true, false] { XCTAssertNil(replacement(token, ac, centered: centered), token) }
+        }
+    }
+
     func testProperNamePossessivesAndRealWordsEndingInS() throws {
         let ac = try corrector()
         for (token, expected) in [("Marys", "Mary's"), ("Melanies", "Melanie's"), ("Vladimirs", "Vladimir's")] {
@@ -309,4 +338,3 @@ final class TypingPolicyH1Tests: XCTestCase {
         XCTAssertTrue(search.valid, "precise geometric hit keeps the real-word wall despite shifted decoderKeys")
     }
 }
-

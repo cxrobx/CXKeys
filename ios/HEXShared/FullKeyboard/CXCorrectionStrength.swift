@@ -3,7 +3,7 @@ import Foundation
 /// Settings › Keyboard › Autocorrection strength: how readily Space changes a word you typed.
 /// Balanced, the default, is the keyboard as it always was. Every strength keeps the same
 /// protections: your text replacements, words you kept, real words (never rewritten by the
-/// dictionary), names, ALL-CAPS and camelCase terms, and the never-suggest lists.
+/// dictionary), names, ALL-CAPS and camelCase terms (a lone slip on shift, "UpdTe", is no term), and the never-suggest lists.
 nonisolated enum CXCorrectionStrength: String, CaseIterable, Identifiable, Sendable {
     /// Space changes nothing; fixes still show in the strip to tap. Your text replacements
     /// still apply, as Apple's keyboard applies them with Auto-Correction off.

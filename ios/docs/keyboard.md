@@ -295,6 +295,17 @@ were wrong fixes when the rule began at five letters), and a letter added or dro
 decoder's to weigh. Any reading of the taps, even one short of its margin, leaves the
 decision with the decoder.
 
+A capital inside a word normally marks a name or code and keeps the word as typed. One slip
+on shift is the exception (`AutocorrectEngine.strayShiftFix`). Shift sits under A and beside
+Z, so missing either drops that letter and capitalises the next ("UpdTe" -> "Update", "thT"
+-> "that"), and a shift brushed or held too long only capitalises ("tHe", "THis"). With
+exactly one capital inside, the word is fixed when its letters, as typed or with the missed
+one back, spell a lowercase dictionary word that is common in the typing model. A capital
+alone may be a term's, so after a capital first letter ("NumPy") or where two words join
+("fileName" stays, "toDay" -> "today") the word must be a very common one. Known spellings ("GitHub"), your
+own words, "i", "e" or "x" before the capital ("iPhone") and initials with a plural
+("PDFs") stay. Conservative applies this fix too.
+
 The language model weighs the model's `TypingDecoder.Parameters.candidates` nearest words
 for a word (5: widening the whole pool to 8, 10, 12 or 16 read more held-out words wrong
 than it fixed). When `maxEdits > 0`, `TypingDecoder.search` also tracks zero-edit

@@ -74,6 +74,67 @@ extension AutocorrectEngine {
         return prefix + " " + suffix
     }
 
+    /// The rarest word (-ln P in the typing model) `strayShiftFix` puts in. A capital alone,
+    /// with no letter missed, may be a term's: after a capital first letter ("NumPy") or where
+    /// two words join ("fileName") it takes a very common word.
+    static let strayShiftCost = 14.0
+    static let termLikeCost = 9.5
+
+    /// One capital inside a word that a slip on shift put there. Shift sits under A and beside
+    /// Z, so a miss drops that letter and capitalises the next one ("UpdTe" -> "Update", "thT"
+    /// -> "that"); a shift brushed or held too long only capitalises ("tHe", "THis"). Either
+    /// way the letters, with the missed one back, must spell a lowercase dictionary word the
+    /// typing model finds common. Terms anyone spells with that capital stay ("GitHub", "McDonald",
+    /// "PDFs"), as do names in code: most words joined at the capital ("fileName"), or "i", "e"
+    /// or "x" before it ("iPhone", "eMail").
+    func strayShiftFix(for token: String) -> String? {
+        let letters = Array(token), lower = token.lowercased()
+        let inner = letters.indices.dropFirst().filter { letters[$0].isUppercase }
+        guard inner.count == 1, let at = inner.first, letters.allSatisfy(\.isLetter),
+              !(at == 1 && ["i", "e", "x"].contains(letters[0])), lower != "oauth",
+              // "IDs", "PRs": initials and a plural.
+              !(letters.count == 3 && letters[0].isUppercase && at == 1 && letters[2] == "s"),
+              // Never `knowsAsTyped`: iOS's dictionary takes "tHe" and "dTa" for words.
+              !Self.shorthandAllowlist.contains(lower), !learnedWords.contains(lower), modelSpelling(of: lower) == nil,
+              !lexiconTerms.contains(where: { $0.lowercased() == lower }), vocabularyTerm(for: token) == nil,
+              // A word of the bilingual partner's alone, with its own stray capital.
+              checker.isWordValid(lower) || workingPartner?.checker.isWordValid(lower) != true else { return nil }
+        let model = (contextModel ?? decoder?.model).flatMap { $0.language == language.rawValue ? $0 : nil }
+        let previous = Self.previousWord(beforeInput ?? "", token: token)
+        /// The word's cost here, or nil when it is no lowercase word as common as `limit`.
+        func cost(_ word: String, _ limit: Double) -> Double? {
+            guard checker.isWordValid(word) else { return nil }
+            guard let model else { return letters.count <= 3 ? nil : 0 }
+            guard let index = model.index(of: word), model.unigramCost(index) <= limit else { return nil }
+            return model.cost(of: word, after: previous)
+        }
+        let head = String(lower.prefix(at)), tail = String(lower.dropFirst(at))
+        // Two words joined at the capital, or a word and a letter ("planB").
+        let joined = head.count >= 2 && cost(head, Self.strayShiftCost) != nil
+            && (tail.count == 1 || cost(tail, Self.strayShiftCost) != nil)
+        // Units and initials crowd the short ones ("kB", "NaN", "DoS").
+        let missedLimit = letters.count == 2 ? 9.0 : letters.count == 3 ? 11.0 : Self.strayShiftCost
+        let termLike = joined || (letters[0].isUppercase && at > 1)
+        let capitalLimit = letters.count == 3 ? 9.0 : termLike ? Self.termLikeCost : Self.strayShiftCost
+
+        var candidates = keysBesideShift.map { (word: head + String($0) + tail, limit: missedLimit) }
+        if letters.count > 3 || (letters.count == 3 && at == 1) { candidates.append((lower, capitalLimit)) }
+        var best: (word: String, cost: Double)?
+        for (word, limit) in candidates where mayOffer(word, after: previous) {
+            if let cost = cost(word, limit), cost < best?.cost ?? .infinity { best = (word, cost) }
+        }
+        return best.map { cased($0.word, typed: token) }
+    }
+
+    /// The letters a finger aiming left of the keys can miss for shift: the first of the bottom
+    /// row and of the row above it (Z and A on QWERTY).
+    private var keysBesideShift: [Character] {
+        let keys = layoutLanguage.keyCoordinates(layoutLetters)
+        return [1.0, 2.0].compactMap { row in
+            keys.filter { $0.value.0 == row }.min { $0.value.1 < $1.value.1 }?.key
+        }
+    }
+
     /// Only unknown title-case forms qualify: valid plurals and names ending in s win
     /// before stripping anything. Ambiguous -ians (nationality plurals) stay literal.
     func properNamePossessive(_ token: String) -> String? {

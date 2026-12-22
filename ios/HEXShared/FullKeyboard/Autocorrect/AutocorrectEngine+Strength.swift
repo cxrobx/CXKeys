@@ -22,10 +22,11 @@ extension AutocorrectEngine {
 
     /// Whether Conservative applies `fix` for `token`: your own text replacement, vocabulary
     /// spelling or learned fix; only capitals, accents, an apostrophe or a missed space
-    /// ("dont" -> "don't", "iwant" -> "I want"); English's table of unambiguous fixes; or one
+    /// ("dont" -> "don't", "iwant" -> "I want"); a slip on shift ("UpdTe" -> "Update"); English's table of unambiguous fixes; or one
     /// cheap slip (`conservativeEditCost`) in a word neither dictionary knows.
     func isHighConfidenceFix(_ fix: String, for token: String) -> Bool {
         if shortcut(for: token) == fix || vocabularyTerm(for: token) != nil { return true }
+        if strayShiftFix(for: token) == fix { return true }
         let lower = token.lowercased()
         let fixed = fix.lowercased()
         func bare(_ text: String) -> String {
