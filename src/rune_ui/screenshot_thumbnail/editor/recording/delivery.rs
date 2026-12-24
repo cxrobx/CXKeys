@@ -243,10 +243,11 @@ fn edited_movie(
 
 impl Editor {
     pub(in super::super) fn deliver_recording(&mut self, out: Out, tx: &mut Tx) {
-        let (Some(r), Some(clip)) = (&self.recording, &mut self.clip) else {
+        let busy = self.export_busy();
+        let (Some(r), Some(clip)) = (&mut self.recording, &mut self.clip) else {
             return;
         };
-        if !self.on || self.exporting.is_some() || self.saving.is_some() {
+        if !self.on || busy || self.saving.is_some() {
             return;
         }
         // A card's immediate GPU preview has no CPU pixels for a contact
@@ -256,6 +257,8 @@ impl Editor {
             self.note(tr("Couldn't send").to_owned(), tx);
             return;
         }
+        #[cfg(target_os = "macos")]
+        r.attach_visual(clip);
         r.mirror(clip);
         let edit = if matches!(out, Out::Save(_)) {
             &r.draft
@@ -266,23 +269,26 @@ impl Editor {
         let shrink = shrink(&output, r.dimensions, r.fps);
         #[cfg(target_os = "macos")]
         let job = {
-            let mut job = export::ClipExport::edited(
-                clip,
-                shrink,
-                edited_movie(
-                    &output,
-                    r.sources.as_ref(),
-                    edit.audio_source().is_some(),
-                    backing_has_audio(clip.audio_tracks),
-                ),
+            let mut movie = edited_movie(
+                &output,
+                clip.sources.as_ref(),
+                edit.audio_source().is_some(),
+                backing_has_audio(clip.audio_tracks),
             );
+            if let Some(source) = &clip.visual {
+                movie = movie.visual(source.edit(output.visibility()));
+            } else if !edit.layers.baked_only() {
+                self.note(tr("Couldn't play recording").to_owned(), tx);
+                return;
+            }
+            let mut job = export::ClipExport::edited(clip, shrink, movie);
             // Capture immutable delivery settings and source leases at dispatch.
             job.folder = Some(crate::app_settings::screenshot_settings().folder());
             job
         };
         #[cfg(not(target_os = "macos"))]
         let job = export::ClipExport::new(clip, shrink);
-        self.run_export(out, true, tx, move |out, progress| {
+        self.run_export(out, true, true, tx, move |out, progress| {
             job.deliver(out, progress)
         });
     }

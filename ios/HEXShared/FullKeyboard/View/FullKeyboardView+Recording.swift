@@ -42,6 +42,7 @@ extension FullKeyboardView {
                 // Masked away, the words would still take touches.
                 guard let self, self.showsRecording else { return }
                 self.stripView.isHidden = true
+                self.closeTools(animated: false)
                 self.refreshToolbar()
             })
             StripMotion.animate(StripMotion.settle, fresh: fresh) { panel.setControls(shown: true) }
@@ -65,12 +66,14 @@ extension FullKeyboardView {
             }
             guard travels else {
                 endReveal(panel)
+                closeTools(animated: false)
                 fade(in: [stripView, hexKey], out: [panel], duration: animated ? StripMotion.reducedFade : 0, after: finish)
                 return
             }
             stripView.isHidden = false
             refreshToolbar()
             stripView.alpha = 1
+            closeTools(animated: false)
             let fresh = beginReveal(panel)
             if fresh {
                 UIView.performWithoutAnimation { placeReveal(open: true, panel: panel) }

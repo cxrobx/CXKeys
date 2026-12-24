@@ -1,4 +1,4 @@
-//! Recording editor popovers. The shell positions the three popovers, owns
+//! Recording editor popovers. The shell positions the popovers, owns
 //! focus on open, and keeps the export draft separate from the playback mix.
 
 use rune::{El, Key, TextEdit, Tx, col, icon, row, rule, text};
@@ -9,6 +9,7 @@ use rune_kit::{
 };
 
 use super::super::Dest;
+use super::visibility::{Layer, Layers};
 use crate::rune_ui::capture_capsule::surface::measure;
 use crate::rune_ui::controls::{
     KeySize, METRICS, Paint, PushSize, card_surface, keycap, pressable_row,
@@ -27,7 +28,11 @@ const AUDIO_GAP: f32 = 6.0;
 const SUMMARY_LINE_H: f32 = 21.0;
 const EXPORT_BUTTON_H: f32 = 30.0;
 const AUDIO_ROW_H: f32 = 72.0;
-const SESSION_ROWS: usize = 8;
+// Reserve the five-row viewport even while loading or filtering. The search
+// field sits at the top of a panel anchored by its bottom edge.
+const SESSION_VIEWPORT_H: f32 = 5.0 * ROW_H;
+const SEND_INSET: f32 = 4.0;
+pub(super) const SEND_H: f32 = 3.0 * SEND_INSET + ROW_H + SESSION_VIEWPORT_H;
 const SHEET_W: f32 = 390.0;
 const INSET: f32 = 12.0;
 const RESOLUTION_W: f32 = 218.0;
@@ -89,6 +94,7 @@ const LEVELS: [Quality; 5] = [
 #[derive(Clone, Debug)]
 pub(crate) enum Action {
     Dismiss,
+    Layer(Layer),
     Toggle(Source),
     /// Source, percent, and whether the gesture has finished.
     Volume(Source, u8, bool),
@@ -162,17 +168,64 @@ fn audio_kit(p: Paint) -> Kit {
 }
 
 /// Keep the label and the switch in one hit target and one AccessKit node.
-fn source_row(k: &Kit, line: El, name: String, enabled: bool) -> El {
+fn source_row(k: &Kit, line: El, name: String, enabled: bool, available: bool) -> El {
     let toggle = Switch::new(enabled)
         .flat()
+        .disabled(!available)
         .build(k)
         .key("switch")
         .focusable(false)
         .a11y_hidden();
     pressable_row(line.child(toggle), enabled)
         .label(name)
+        .disabled(!available)
+        .focusable(available)
         .radius(k.radius.md)
         .focus_ring(2.0, 0.0, k.c.border_focus)
+}
+
+pub(super) fn layers<S: 'static>(p: Paint, layers: Layers, t: Translate, send: Dispatch<S>) -> El {
+    let kit = audio_kit(p);
+    let inner = AUDIO_W - 2.0 * METRICS.row_px;
+    let copy = |s: &str| text(s).font(p.description()).color(p.muted()).wrap();
+    let mut body = popover(p, "recording-layers", AUDIO_W, t("Layers"), send)
+        .focusable(layers.first_available().is_none())
+        .px(METRICS.row_px)
+        .py(4.0);
+    for layer in Layer::ALL {
+        let name = t(layer.title());
+        let available = layers.available(layer);
+        let ink = if available { p.text() } else { p.muted() };
+        let title = copy(&name).font(p.k.ty.text_small).color(ink).grow(1.0);
+        let mut line = row()
+            .key(layer.key())
+            .w(inner)
+            .min_h(ROW_H)
+            .py(4.0)
+            .center_y()
+            .gap(AUDIO_GAP)
+            .child(title.min_w(0.0).shrink().a11y_hidden());
+        let reason = (!available && !layers.baked_only()).then(|| t("Not captured"));
+        if let Some(reason) = &reason {
+            line = line.child(copy(reason).min_w(0.0).shrink().a11y_hidden());
+        }
+        let visible = layers.visible().contains(layer);
+        let mut item = source_row(&kit, line, name, visible, available);
+        if available {
+            item = item.on_press(move |s: &mut S, tx: &mut Tx| send(s, Action::Layer(layer), tx));
+        } else if let Some(reason) = reason {
+            item = item.description(reason);
+        }
+        body = body.child(item);
+    }
+    if layers.baked_only() {
+        let reason = t("Separate layers are unavailable for this recording");
+        body = body
+            .description(reason.clone())
+            .child(divider(p))
+            .child(copy(&reason).key("recording-layers-note").w(inner).py(8.0));
+    }
+    body
 }
 
 pub(crate) fn audio_height(count: usize) -> f32 {
@@ -219,7 +272,7 @@ pub(crate) fn audio<S: 'static>(p: Paint, tracks: &[Track], t: Translate, send: 
             .gap(AUDIO_GAP)
             .child(icon(glyph, 16.0).color(p.muted()).a11y_hidden())
             .child(label(p, &name).a11y_hidden());
-        let heading = source_row(&kit, heading, name, track.enabled)
+        let heading = source_row(&kit, heading, name, track.enabled, true)
             .on_press(move |s: &mut S, tx: &mut Tx| send(s, Action::Toggle(source), tx));
         let slider = Slider::new(format!("volume-{source:?}"), f32::from(level))
             .control_size(ControlSize::Small)
@@ -342,10 +395,6 @@ impl<'a> Search<'a> {
             })
             .collect()
     }
-
-    pub(crate) fn height(&self) -> f32 {
-        12.0 + ROW_H * (1 + self.results().len().clamp(1, SESSION_ROWS)) as f32
-    }
 }
 
 static SESSION: rune::Icon = rune::Icon {
@@ -404,8 +453,10 @@ pub(crate) fn send_to<S: 'static>(
         .build(p.k)
         .key(SEARCH_KEY);
     let body = popover(p, "recording-send", SEND_W, t("Send to"), send)
-        .padding(4.0)
-        .gap(4.0)
+        .transition(rune::Transition::none())
+        .h(SEND_H)
+        .padding(SEND_INSET)
+        .gap(SEND_INSET)
         .child(search);
     if hits.is_empty() {
         let message = t(match data.sessions {
@@ -466,7 +517,7 @@ pub(crate) fn send_to<S: 'static>(
     body.child(
         col()
             .key("recording-session-scroll")
-            .h(ROW_H * count.min(SESSION_ROWS) as f32)
+            .h(SESSION_VIEWPORT_H)
             .scroll(rune::ScrollSpec {
                 stick_bottom: false,
             })
@@ -611,7 +662,7 @@ fn sources<S: 'static>(p: Paint, tracks: &[Track], t: Translate, send: Dispatch<
             .center_y()
             .child(label(p, &name).a11y_hidden());
         body = body.child(divider(p)).child(
-            source_row(&kit, line, name, track.enabled)
+            source_row(&kit, line, name, track.enabled, true)
                 .on_press(move |s: &mut S, tx: &mut Tx| send(s, Action::Include(source), tx)),
         );
     }

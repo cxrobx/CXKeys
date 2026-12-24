@@ -6,6 +6,7 @@ use super::super::{Editor, Out};
 use super::panels::{self, Action as Panel};
 use super::shell::Action;
 use super::timeline::Target;
+use super::visibility::Layer;
 
 impl Editor {
     pub(in super::super) fn recording_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
@@ -31,7 +32,7 @@ impl Editor {
             return false;
         }
         if key.key == Key::Escape {
-            self.close(tx);
+            self.recording_action(Action::Close, tx);
             return true;
         }
         if key.is_command('s') || key.is_command('c') {
@@ -95,6 +96,7 @@ impl Editor {
         let Some(r) = &mut self.recording else { return };
         let trigger = match r.open.take() {
             Some(Action::Audio) => "recording-audio-button",
+            Some(Action::Layers) => "recording-layers-button",
             Some(Action::Shortcuts) => "recording-shortcuts-button",
             Some(Action::Send) => "recording-send-button",
             Some(Action::Export) => "recording-export-button",
@@ -107,22 +109,31 @@ impl Editor {
     }
 
     pub(super) fn recording_action(&mut self, action: Action, tx: &mut Tx) {
+        let busy = self.export_busy();
         let Some(r) = &mut self.recording else { return };
         if !self.on || self.saving.is_some() || r.drag.is_some() {
             return;
         }
-        if self.exporting.is_some()
-            && matches!(action, Action::Export | Action::Send | Action::Copy)
+        if busy
+            && matches!(
+                action,
+                Action::Close | Action::Export | Action::Send | Action::Copy | Action::Layers
+            )
         {
             return;
         }
         tx.instant();
         match action {
+            Action::Close => {
+                r.rename = Default::default();
+                tx.blur();
+                self.close(tx);
+            }
             Action::Previous | Action::Next => {
                 self.recording_step(Target::Playhead, action == Action::Next, false, tx)
             }
             Action::Copy => self.deliver(Out::Copy, tx),
-            Action::Send | Action::Export | Action::Audio | Action::Shortcuts => {
+            Action::Send | Action::Export | Action::Audio | Action::Layers | Action::Shortcuts => {
                 if r.open.is_some() {
                     self.dismiss_recording_menu(tx);
                     return;
@@ -147,6 +158,14 @@ impl Editor {
                                 tx.focus_visible(),
                             );
                         }
+                    }
+                    Action::Layers => {
+                        let target = r
+                            .edit
+                            .layers
+                            .first_available()
+                            .map_or("recording-layers", Layer::key);
+                        tx.focus_when_shown(target, tx.focus_visible());
                     }
                     _ => tx.focus_when_shown("recording-shortcuts", tx.focus_visible()),
                 }
@@ -175,6 +194,19 @@ impl Editor {
         }
         match action {
             Panel::Dismiss | Panel::Cancel => self.dismiss_recording_menu(tx),
+            Panel::Layer(layer) => {
+                if r.open == Some(Action::Layers) && r.edit.layers.toggle(layer) {
+                    if let Some(clip) = &mut self.clip
+                        && clip.playing
+                    {
+                        // Keep the selected frame while the new picture is prepared.
+                        r.sync_playhead(clip);
+                        clip.pause();
+                        r.mirror(clip);
+                    }
+                    r.invalidate_picture(tx);
+                }
+            }
             Panel::Highlight(index) => {
                 if let Some(list) = &mut self.send {
                     list.selected = index

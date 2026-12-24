@@ -52,8 +52,8 @@ skipped while other audio plays, while a car or Bluetooth audio device is connec
 without the memory a first dictation needs, and in a warm session (which records in Hex); asked before the page has loaded, it
 waits for the load and checks all of that again. It closes on everything above. Until the first
 real PCM audio buffer arrives, the keyboard shows a calm starting state
-(dim resting dots and a spinner in Done's spot, with ✕ active to cancel) and
-switches to active recording only once audio is flowing. iOS ends a keyboard that passes
+(dim resting dots, with ✕ and ✓ already there and working, and no spinner) and
+the dots come alive only once audio is flowing. iOS ends a keyboard that passes
 its memory limit (about 60–90 MB depending on the model), so while less is left
 than starting needs (`os_proc_available_memory`: 32 MB for the first
 dictation, 24 MB once the capture web view is loaded) Dictate and the Hex key

@@ -660,6 +660,9 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
     let split: SplitGeometry?
     /// Docked on an iPad, its letter keys' width (`padLetterWidth(innerWidth:...)`); nil elsewhere.
     let padLetterWidth: CGFloat?
+    /// Settings › Labs › Tools in the bar: the arrow's cell, at the strip's end away from the Hex
+    /// key, comes off the suggestion slots (`StripToolsView.cellWidth`). 0 while it's off.
+    var stripToolsWidth: CGFloat = 0
 
     init(
         width: CGFloat,
@@ -883,11 +886,16 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
     /// (its dividers sit at a third and two thirds of the keyboard), with the Hex key's room
     /// taken from the slot beside it. In Apple's bar, thirds of what the Hex key's cell leaves,
     /// as Apple's three cells share what its icon's cell leaves.
+    /// With the tools' arrow, thirds of what it and the Hex key leave.
     var stripSlotFrames: [CGRect] {
-        let strip = stripFrame
+        var strip = stripFrame
+        if stripToolsWidth > 0 {
+            strip.size.width = max(0, strip.width - stripToolsWidth)
+            if !hexOnLeading { strip.origin.x += stripToolsWidth }
+        }
         // A split Duo can have an 86 pt outer inset. Dividing the full bar first
         // would subtract that inset and the mic from just one prediction.
-        let bar = metrics.appleBar || isSplit ? strip : stripBarFrame
+        let bar = metrics.appleBar || isSplit || stripToolsWidth > 0 ? strip : stripBarFrame
         let third = bar.width / 3
         return (0..<3).map { index in
             let minX = max(strip.minX, bar.minX + CGFloat(index) * third)
