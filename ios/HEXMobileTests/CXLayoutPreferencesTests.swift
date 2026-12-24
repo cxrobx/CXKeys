@@ -559,4 +559,24 @@ final class CXLayoutPreferencesTests: XCTestCase {
         XCTAssertFalse(view.cxToolbar.isHidden)
         XCTAssertGreaterThan(view.stripView.contentInsets.left + view.stripView.contentInsets.right, 0)
     }
+
+    /// Hex's own tools (Settings › Labs › Tools in the bar) take the same end of the bar, so they
+    /// only come up while the CXKeys toolbar is off.
+    func testHexsBarToolsWaitForTheCXKeysToolbarToBeOff() {
+        let settings = FullKeyboardSettings()
+        let before = settings.barTools
+        defer { settings.barTools = before }
+        settings.barTools = true
+        let prefs = CXLayoutPreferences(defaults: defaults)
+        let view = mountedKeyboard(width: 402, posture: .phone, hex: .stripTrailing)
+        for toolbar in [true, false, true] {
+            prefs.toolbarEnabled = toolbar
+            view.syncSettings()
+            view.layoutIfNeeded()
+            view.refreshStrip()
+            XCTAssertEqual(view.stripView.tools == nil, toolbar, "toolbar \(toolbar)")
+            XCTAssertEqual(view.cxToolbar.isHidden, !toolbar, "toolbar \(toolbar)")
+            XCTAssertEqual(view.engine.layout.stripToolsWidth, toolbar ? 0 : StripToolsView.cellWidth, "toolbar \(toolbar)")
+        }
+    }
 }
