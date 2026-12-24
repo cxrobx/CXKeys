@@ -1,0 +1,2 @@
+# Tests that may fail without stopping a sync, one per line as Target/Class/testName, each with its reason.
+# Only for a test that fails in Hex's own release too, or that has nothing to do with the app.
