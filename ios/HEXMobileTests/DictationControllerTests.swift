@@ -2734,6 +2734,11 @@ final class DictationControllerTests: XCTestCase {
     }
 
     func testTurningMultilingualParakeetOnOrOffPreparesAgainOnceIdle() async throws {
+        // CXKeys turns Parakeet Ultra on at the test host's first launch (`CXPersonalBridge`).
+        let settings = MultilingualParakeetSettings()
+        let wasOn = settings.isEnabled
+        defer { settings.isEnabled = wasOn }
+        settings.isEnabled = false
         let transcriber = ControlledTranscriber()
         var made = 0
         let controller = DictationController(
@@ -2750,7 +2755,7 @@ final class DictationControllerTests: XCTestCase {
         try await settle()
         XCTAssertEqual(made, 1)
 
-        // Turned off (the test host's App Group has it off) while the usual engine dictates:
+        // Turned off while the usual engine dictates:
         // nothing to prepare again.
         controller.multilingualParakeetChanged()
         try await settle()
