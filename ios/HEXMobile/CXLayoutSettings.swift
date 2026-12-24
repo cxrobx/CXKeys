@@ -48,7 +48,7 @@ struct CXLayoutSettings: View {
             Text("Toolbar")
         } footer: {
             if model.toolbarPersistent {
-                Text("Tools stay beside the suggestions while you type: a Tools button on narrow screens, the first tools and More where there's room, and on the iPhone Duo's split keyboard the space over the other half. Drag to reorder; the first tools show first. Switch a tool off to hide it.")
+                Text("Tools stay beside the suggestions while you type: a Tools button on narrow screens and in landscape, or the first tools and More where there's room. On the iPhone Duo's split keyboard they sit over the other half. Drag to reorder; the first tools show first. Switch a tool off to hide it.")
             } else {
                 Text("The toolbar takes the suggestion bar's place while you're not typing a word. Drag to reorder; switch a tool off to hide it.")
             }

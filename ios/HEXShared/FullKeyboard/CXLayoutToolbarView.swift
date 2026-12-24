@@ -7,7 +7,7 @@ import UIKit
 ///   while the strip has nothing to show; a split Duo keyboard keeps it in the band over the
 ///   other half.
 /// - `inline`: the first tools beside the suggestions, then More when the rest don't fit.
-/// - `pinned`: one Tools button beside the suggestions, for phone widths.
+/// - `pinned`: one Tools button, for phone widths and every landscape keyboard.
 /// - `tray`: every tool, opened from Tools or More, with Close where that button was.
 @MainActor
 final class CXLayoutToolbarView: UIView {
@@ -143,9 +143,9 @@ final class CXLayoutToolbarView: UIView {
         case .inline, .pinned: true
         case .row, .tray: false
         }
-        stack.spacing = rests ? 0 : 4
-        leadingPad.constant = rests ? 0 : 8
-        trailingPad.constant = rests ? 0 : -8
+        stack.spacing = rests ? 0 : CXToolbarPlacement.traySpacing
+        leadingPad.constant = rests ? 0 : CXToolbarPlacement.trayPadding
+        trailingPad.constant = rests ? 0 : -CXToolbarPlacement.trayPadding
         scroll.alwaysBounceHorizontal = !rests
         scroll.contentOffset = .zero
         items.forEach(stack.addArrangedSubview)
@@ -227,6 +227,11 @@ final class CXLayoutToolbarView: UIView {
 /// - `pinned`: a phone-width strip keeps one Tools button there; it opens the whole row over
 ///   the strip as a tray, its close button where Tools was, so the same spot toggles it.
 ///
+/// In landscape (the Duo's wide inner screen included) both wide kinds keep only the Tools
+/// button too (`tucked`): a joined keyboard is `pinned` at any width, and a split one keeps
+/// the button in the band. Its tray may use the empty middle, and lies over the suggestions
+/// when every tool still wouldn't show.
+///
 /// Every frame is in the keyboard view's coordinates without the lift (the caller offsets it).
 nonisolated struct CXToolbarPlacement: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
@@ -247,13 +252,17 @@ nonisolated struct CXToolbarPlacement: Equatable, Sendable {
     /// tray's Close sit (the band's outer end too).
     var stripReserve: CGFloat
     var reservesLeading: Bool
-    /// The tools drawn at rest before More (inline and the band); every action for classic.
+    /// The tools drawn at rest before More (inline and the band); every action for classic; 0
+    /// when only the Tools button shows.
     var restingCount: Int
     /// Whether More shows at rest because the rest didn't fit.
     var overflows: Bool
 
     /// One tool button's width: Apple's 44 pt touch target.
     static let buttonWidth: CGFloat = 44
+    /// The scrolling row's padding at each end, and the space between its buttons.
+    static let trayPadding: CGFloat = 8
+    static let traySpacing: CGFloat = 4
     /// The narrowest a suggestion slot may get beside inline tools; below it the toolbar pins.
     static let minimumSlotWidth: CGFloat = 104
     /// Fewer tools than this inline isn't worth the room; the toolbar pins instead.
@@ -264,15 +273,22 @@ nonisolated struct CXToolbarPlacement: Equatable, Sendable {
     static let bandInset: CGFloat = 6
 
     /// Whether the opened tray lies over the suggestions (so the strip fades under it).
-    var trayCoversStrip: Bool { kind == .pinned || kind == .inline }
+    var trayCoversStrip = false
+
+    /// The room a tray needs to show Close and `count` tools without scrolling.
+    static func trayWidth(_ count: Int) -> CGFloat {
+        buttonWidth + 2 * trayPadding + CGFloat(count) * buttonWidth + CGFloat(max(0, count - 1)) * traySpacing
+    }
 
     /// - Parameters:
     ///   - persistent: Settings › Layout › Keep tools beside suggestions; off is `classic`.
+    ///   - tucked: keep the tools behind the Tools button however wide the strip is (landscape).
     ///   - bar: the classic toolbar frame, the bar's suggestion region above row 1's touch band.
     ///   - strip: `KeyboardLayout.stripFrame`, the suggestions without the Hex key's cell.
     ///   - split: the halves' inner edges when the keyboard is split.
     static func make(
         persistent: Bool,
+        tucked: Bool = false,
         actionCount: Int,
         bar: CGRect,
         strip: CGRect,
@@ -293,15 +309,27 @@ nonisolated struct CXToolbarPlacement: Equatable, Sendable {
             let maxX = hexOnLeading ? width - horizontalInset - bandInset : split.leftEdge - bandInset
             let capacity = Int(((maxX - minX) / buttonWidth).rounded(.down))
             if capacity >= min(actionCount, minimumInline) {
-                let (count, overflows) = fit(actionCount, capacity: capacity)
+                let (count, overflows) = tucked ? (0, true) : fit(actionCount, capacity: capacity)
                 let used = CGFloat(count + (overflows ? 1 : 0)) * buttonWidth
                 // Packed toward the screen's side, where that thumb holds the phone.
                 let x = hexOnLeading ? maxX - used : minX
                 let band = CGRect(x: x, y: bar.minY, width: used, height: bar.height)
-                let tray = CGRect(x: minX, y: bar.minY, width: maxX - minX, height: bar.height)
+                var tray = CGRect(x: minX, y: bar.minY, width: maxX - minX, height: bar.height)
+                var covers = false
+                if tucked, tray.width < trayWidth(actionCount) {
+                    // Into the empty middle first, then over the suggestions, short of the Hex key.
+                    let inner = hexOnLeading ? min(minX, strip.maxX + zoneGap) : max(maxX, strip.minX - zoneGap)
+                    tray.size.width = hexOnLeading ? maxX - inner : inner - minX
+                    if tray.width < trayWidth(actionCount) {
+                        covers = true
+                        tray.size.width = hexOnLeading ? maxX - bar.minX : bar.maxX - minX
+                    }
+                    if hexOnLeading { tray.origin.x = maxX - tray.width }
+                }
                 return CXToolbarPlacement(
                     kind: .splitBand, frame: band, trayFrame: tray, stripReserve: 0,
-                    reservesLeading: !hexOnLeading, restingCount: count, overflows: overflows
+                    reservesLeading: !hexOnLeading, restingCount: count, overflows: overflows,
+                    trayCoversStrip: covers
                 )
             }
         }
@@ -316,7 +344,7 @@ nonisolated struct CXToolbarPlacement: Equatable, Sendable {
         let kind: Kind
         let count: Int
         let overflows: Bool
-        if capacity >= min(actionCount, minimumInline) {
+        if !tucked, capacity >= min(actionCount, minimumInline) {
             kind = .inline
             (count, overflows) = fit(actionCount, capacity: capacity)
         } else {
@@ -331,7 +359,7 @@ nonisolated struct CXToolbarPlacement: Equatable, Sendable {
         )
         return CXToolbarPlacement(
             kind: kind, frame: zone, trayFrame: bar, stripReserve: used + zoneGap,
-            reservesLeading: leading, restingCount: count, overflows: overflows
+            reservesLeading: leading, restingCount: count, overflows: overflows, trayCoversStrip: true
         )
     }
 

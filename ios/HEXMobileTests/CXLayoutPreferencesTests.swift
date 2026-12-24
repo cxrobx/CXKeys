@@ -382,6 +382,8 @@ final class CXLayoutPreferencesTests: XCTestCase {
 
         func toggle(_ view: FullKeyboardView, toSplit split: Bool) throws {
             XCTAssertEqual(view.engine.layout.isSplit, !split)
+            // Turned, the switch waits behind Tools.
+            if view.cxToolbar.style == .pinned { view.setToolsTrayOpen(true) }
             let button = try XCTUnwrap(view.cxToolbar.button(of: .splitKeyboard))
             XCTAssertEqual(button.accessibilityLabel, split ? "Split keyboard" : "Join keyboard")
             let point = try center(of: "cx-toolbar-splitKeyboard", in: view)
@@ -389,7 +391,6 @@ final class CXLayoutPreferencesTests: XCTestCase {
             button.sendActions(for: .primaryActionTriggered)
             view.layoutIfNeeded()
             XCTAssertEqual(view.engine.layout.isSplit, split)
-            XCTAssertEqual(view.cxToolbar.button(of: .splitKeyboard)?.accessibilityLabel, split ? "Join keyboard" : "Split keyboard")
             XCTAssertFalse(view.cxToolbarState.trayOpen)
         }
 
@@ -473,6 +474,57 @@ final class CXLayoutPreferencesTests: XCTestCase {
             XCTAssertFalse(band.intersects(view.stripView.frame))
             XCTAssertEqual(view.cxToolbar.shownActions.count, placement.restingCount)
             attachPicture(of: view, named: "Split band, \(hex)")
+        }
+    }
+
+    /// Landscape keeps one Tools button at every width, joined or split, and it opens every tool.
+    func testLandscapeTucksEveryToolBehindTheToolsButton() throws {
+        let prefs = CXLayoutPreferences(defaults: defaults)
+        for (width, posture) in [(874, .phone), (678, .cover), (528, .cover), (951, .unfoldedWide)] as [(CGFloat, KeyboardPosture)] {
+            for split in posture == .phone ? [false] : [false, true] {
+                for hex in [HexKeyPlacement.stripTrailing, .stripLeading] {
+                    prefs.foldedMode = split ? .split : .joined
+                    prefs.unfoldedMode = split ? .split : .joined
+                    let view = mountedKeyboard(width: width, posture: posture, hex: hex)
+                    // iOS gives the unfolded wide screen the upright size class.
+                    view.orientationOverride = posture == .unfoldedWide ? .portrait : .landscape
+                    view.layoutIfNeeded()
+                    view.refreshStrip()
+                    let label = "\(width) pt \(posture) split \(split) \(hex)"
+                    XCTAssertEqual(view.engine.layout.isSplit, split, label)
+                    XCTAssertEqual(view.cxToolbar.style, .pinned, label)
+                    XCTAssertEqual(view.cxToolbar.shownActions, [], label)
+                    XCTAssertEqual(view.cxToolbar.frame.width, CXToolbarPlacement.buttonWidth, label)
+                    XCTAssertEqual(view.stripView.alpha, 1, label)
+                    for slot in try slotFramesInKeyboard(view) {
+                        XCTAssertFalse(slot.intersects(view.cxToolbar.frame), label)
+                    }
+                    attachPicture(of: view, named: "Landscape closed, \(label)")
+
+                    let rest = view.cxToolbar.frame
+                    let tools = try center(of: "cx-toolbar-tools", in: view)
+                    XCTAssertTrue(view.hitTest(tools, with: nil) === view.cxToolbar.control(id: "cx-toolbar-tools"), label)
+                    view.cxToolbar.control(id: "cx-toolbar-tools")?.sendActions(for: .primaryActionTriggered)
+                    XCTAssertTrue(view.cxToolbarState.trayOpen, label)
+                    XCTAssertEqual(view.cxToolbar.shownActions, view.cxToolbar.actions, "every tool at \(label)")
+                    XCTAssertEqual(view.stripView.alpha, split && width > 900 ? 1 : 0, "only the wide split has room beside the tray at \(label)")
+                    view.cxToolbar.layoutIfNeeded()
+                    let close = try XCTUnwrap(view.cxToolbar.control(id: "cx-toolbar-close"))
+                    for action in view.cxToolbar.actions {
+                        let button = try XCTUnwrap(view.cxToolbar.button(of: action))
+                        let frame = button.convert(button.bounds, to: view)
+                        XCTAssertTrue(view.cxToolbar.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame), "\(action) shows without scrolling at \(label)")
+                        XCTAssertFalse(frame.intersects(close.convert(close.bounds, to: view)), "\(action) clear of Close at \(label)")
+                        XCTAssertTrue(view.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil) === button, "\(action) takes its tap at \(label)")
+                    }
+                    XCTAssertFalse(view.cxToolbar.frame.intersects(view.hexKey.frame), "tray clear of the Hex key at \(label)")
+                    XCTAssertTrue(rest.contains(try center(of: "cx-toolbar-close", in: view)), "Close is where Tools was at \(label)")
+                    attachPicture(of: view, named: "Landscape open, \(label)")
+                    view.cxToolbar.control(id: "cx-toolbar-close")?.sendActions(for: .primaryActionTriggered)
+                    XCTAssertEqual(view.cxToolbar.style, .pinned, label)
+                    XCTAssertEqual(view.stripView.alpha, 1, label)
+                }
+            }
         }
     }
 

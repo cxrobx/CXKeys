@@ -44,6 +44,9 @@ extension FullKeyboardView {
         classic.size.height = max(0, classic.height - KeyboardLayout.stripTouchBand)
         cxToolbarState.placement = CXToolbarPlacement.make(
             persistent: cxToolbarPersistent,
+            // The unfolded Duo's wide screen is landscape to the eye, but iOS gives it the
+            // upright size class, so `orientation` alone misses it.
+            tucked: layout.orientation == .landscape || layout.posture == .unfoldedWide,
             actionCount: cxToolbar.actions.count,
             bar: classic,
             strip: layout.stripFrame,
@@ -81,7 +84,7 @@ extension FullKeyboardView {
         } else if tray {
             style = .tray(closeLeading: placement.reservesLeading)
             frame = placement.trayFrame
-        } else if placement.kind == .pinned {
+        } else if placement.restingCount == 0 {
             style = .pinned
             frame = placement.frame
         } else {

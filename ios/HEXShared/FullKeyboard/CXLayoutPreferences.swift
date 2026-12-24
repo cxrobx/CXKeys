@@ -95,9 +95,9 @@ struct CXLayoutPreferences {
     }
 
     /// The tools stay beside the suggestions while you type (`CXToolbarPlacement`): a Tools
-    /// button on a phone-width strip, as many as fit on the Duo's wider ones, and on its split
-    /// keyboard the band over the other half. Off is the classic toolbar, shown in the strip's
-    /// place only while there's nothing to suggest. On by default.
+    /// button on a phone-width strip and in landscape, as many as fit on the Duo's tall inner
+    /// screen. A split keyboard keeps them in the band over the other half. Off is the classic
+    /// toolbar, shown in the strip's place only while there's nothing to suggest. On by default.
     var toolbarPersistent: Bool {
         get { defaults?.object(forKey: Key.toolbarPersistent) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Key.toolbarPersistent) }
