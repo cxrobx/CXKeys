@@ -13,7 +13,6 @@ on_phone() {
   xcrun devicectl device info apps --device "$CXKEYS_DEVICE_COREDEVICE_ID" --bundle-id "$BUNDLE" --json-output "$json" > /dev/null 2>&1 || return 0
   python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["result"]["apps"]; print(a[0]["bundleVersion"] if a else "")' "$json"
 }
-number_of() { plutil -extract CFBundleVersion raw "$1/Info.plist"; }
 
 send() {
   for attempt in 1 2; do

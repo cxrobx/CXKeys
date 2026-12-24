@@ -26,6 +26,8 @@ die() { echo "$1" >&2; exit "${2:-1}"; }
 wt() { git -C "$WT" "$@"; }
 # Takes the generated project back out of the index (sync.sh test puts it there for a moment).
 unstage_project() { if [ -n "$(wt ls-files -- "$PROJ")" ]; then wt reset --quiet -- "$PROJ"; fi; }
+# The build number of the app in folder $1.
+number_of() { plutil -extract CFBundleVersion raw "$1/Info.plist"; }
 merging() { wt rev-parse -q --verify MERGE_HEAD > /dev/null; }
 # Fingerprints of commit $2 in checkout $1. The tested code: everything but fork/ itself, so editing
 # these scripts doesn't ask for a new test run. The app: without the tests too, so a fixed test

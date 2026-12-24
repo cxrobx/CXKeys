@@ -8,7 +8,7 @@ of the repository is Hex's desktop app, carried along unchanged. A scheduled T3 
 
 | Step | What it does |
 | --- | --- |
-| `fork/sync.sh check` | Looks for a Hex iPhone release CXKeys doesn't have. Exit 0: none. Exit 10: there is one |
+| `fork/sync.sh check` | Looks for a Hex iPhone release CXKeys doesn't have. Exit 0: none. Exit 10: there is one. Exit 11: none, but the last build still has to go on the phone |
 | `fork/sync.sh merge` | Merges it in a separate worktree, runs the quick checks and commits there |
 | `fork/sync.sh verify` | The quick checks again, after a conflict or a fix made by hand |
 | `fork/sync.sh test` | The full test suite, on the MacBook Pro, or on the mini when the MacBook is busy |

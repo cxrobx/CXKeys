@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bring Hex's newest iPhone release into CXKeys. See fork/README.md.
 #   fork/sync.sh check    Is there a new release? 0: no, up to date. 10: yes.
+#                         11: no, but the last build never reached the phone.
 #   fork/sync.sh merge    Merge it in a separate worktree, then run the quick checks and commit.
 #   fork/sync.sh verify [--reviewed]   The quick checks again, after fixing something by hand.
 #                         --reviewed: every line the lost-line check printed was read and is right.
@@ -23,7 +24,16 @@ newest_release() {
 check() {
   fetch
   local tag; tag="$(newest_release)"
-  if [ -z "$tag" ]; then echo "Up to date: no Hex iPhone release that CXKeys doesn't have."; return 0; fi
+  if [ -z "$tag" ]; then
+    echo "Up to date: no Hex iPhone release that CXKeys doesn't have."
+    # The last sync may have finished while the phone was out of reach.
+    if [ "$(cat "$OUT/ready/tree" 2> /dev/null)" = "$(app_tree "$ROOT" "$BRANCH")" ] &&
+      [ "$(number_of "$OUT/ready/HEX.app")" != "$(number_of "$OUT/current/HEX.app" 2> /dev/null)" ]; then
+      echo "Build $(number_of "$OUT/ready/HEX.app") isn't on the phone yet. Run: fork/build-ios.sh install"
+      return 11
+    fi
+    return 0
+  fi
   echo "New Hex iPhone release: $tag"
   git -C "$ROOT" log --format='  %h %ad %s' --date=short "$BRANCH..$tag" -- ios
   return 10
@@ -190,5 +200,5 @@ land() {
 case "${1:-}" in
   check | merge | verify | land) "$1" ;;
   test) : "${CXKEYS_SIMULATOR:?Set it in $CONFIG (fork/README.md)}"; tests ;;
-  *) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
