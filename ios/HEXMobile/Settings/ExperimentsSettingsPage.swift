@@ -577,6 +577,14 @@ struct ExperimentsSettingsPage: View {
             SettingsDivider()
 
             SettingsToggleRow(
+                title: String(localized: "Delete slider"),
+                detail: String(localized: "Hold delete and slide left to cross out words, or back to keep them"),
+                isOn: keyboardBinding(\.deleteSlider)
+            )
+
+            SettingsDivider()
+
+            SettingsToggleRow(
                 title: String(localized: "Delete swiped words letter by letter"),
                 isOn: keyboardBinding(\.deletesSwipedWordsLetterByLetter)
             )

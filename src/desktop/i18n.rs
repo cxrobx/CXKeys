@@ -18,6 +18,7 @@ mod airpods_stereo;
 mod backup_microphone;
 mod bluetooth_warm;
 mod calls;
+mod capture_intro;
 mod capture_unification;
 mod chinese_output;
 mod classic_indicator;
@@ -44,6 +45,7 @@ mod labs;
 mod last_session;
 mod local_ocr;
 mod meet_app;
+mod meet_calendar_account;
 mod meeting_audio_source;
 mod meeting_events;
 mod meeting_exclude_dictation;
@@ -59,6 +61,7 @@ mod meetings;
 mod menu;
 mod middle_mouse;
 mod model_switch;
+mod models_dev;
 mod navigation;
 pub(crate) mod numbers;
 mod onboarding;
@@ -68,9 +71,12 @@ mod paste_inspector;
 mod portuguese;
 mod recording_editor;
 mod recording_hud;
+mod recording_shift_ink;
+mod remote_transcription;
 mod rise_and_fall;
 mod routing;
 mod russian;
+mod screenshot_arrows;
 mod screenshot_copy_closes;
 mod screenshot_workflow;
 mod screenshots;
@@ -86,6 +92,7 @@ mod sound_alike_vocabulary;
 mod sound_server;
 mod speaker_diarization;
 mod speaker_names;
+mod speaker_voice_names;
 mod start_in_menu_bar;
 mod stills;
 mod strings;
@@ -400,6 +407,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         recording_editor::TRANSLATIONS,
         screenshots::TRANSLATIONS,
         stills::TRANSLATIONS,
+        capture_intro::TRANSLATIONS,
         capture_unification::TRANSLATIONS,
         unified_capture::TRANSLATIONS,
         routing::TRANSLATIONS,
@@ -427,21 +435,27 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         shortcut_picks_mode::TRANSLATIONS,
         shortcut_screens::TRANSLATIONS,
         navigation::TRANSLATIONS,
+        screenshot_arrows::TRANSLATIONS,
         screenshot_copy_closes::TRANSLATIONS,
+        recording_shift_ink::TRANSLATIONS,
         shortcuts::TRANSLATIONS,
         compositor_shortcuts::TRANSLATIONS,
         history_actions::TRANSLATIONS,
         start_in_menu_bar::TRANSLATIONS,
         speaker_diarization::TRANSLATIONS,
+        speaker_voice_names::TRANSLATIONS,
         cleanup_language::TRANSLATIONS,
         settings::TRANSLATIONS,
         settings_search::TRANSLATIONS,
         sound_server::TRANSLATIONS,
         toggle_stop_immediately::TRANSLATIONS,
         hide_unanswered_invites::TRANSLATIONS,
+        meet_calendar_account::TRANSLATIONS,
         translate_lab::TRANSLATIONS,
         local_ocr::TRANSLATIONS,
         recording_hud::TRANSLATIONS,
+        remote_transcription::TRANSLATIONS,
+        models_dev::TRANSLATIONS,
     ];
     TABLES.iter().flat_map(|table| table.iter())
 }
@@ -784,6 +798,7 @@ mod tests {
         include_str!("../rune_ui/general/extra_shortcuts.rs"),
         include_str!("../rune_ui/general/page.rs"),
         include_str!("../rune_ui/general/page_v2.rs"),
+        include_str!("../rune_ui/general/shortcuts.rs"),
         include_str!("../rune_ui/find_popover.rs"),
         include_str!("../rune_ui/find_popover/catalog.rs"),
         include_str!("../rune_ui/find_popover/rank.rs"),
@@ -796,7 +811,20 @@ mod tests {
         include_str!("../rune_ui/labs.rs"),
         include_str!("../rune_ui/labs/group.rs"),
         include_str!("../rune_ui/labs/clipboard_phrase.rs"),
+        include_str!("../rune_ui/picker/remote/mod.rs"),
+        include_str!("../rune_ui/picker/remote/card.rs"),
+        include_str!("../rune_ui/picker/remote/console.rs"),
+        include_str!("../rune_ui/picker/remote/custom.rs"),
+        include_str!("../rune_ui/picker/remote/custom/rows.rs"),
+        include_str!("../rune_ui/picker/remote/opencode.rs"),
+        include_str!("../rune_ui/picker/remote/opencode_remote.rs"),
+        include_str!("../rune_ui/picker/remote/selection.rs"),
+        include_str!("../rune_ui/picker/remote/console_rows.rs"),
+        include_str!("../rune_ui/picker/remote/custom_fields.rs"),
+        include_str!("../rune_ui/picker/remote/model_rows.rs"),
+        include_str!("../rune_ui/picker/remote/search_picker.rs"),
         include_str!("../rune_ui/labs/hud_height.rs"),
+        include_str!("../rune_ui/labs/live_text.rs"),
         include_str!("../rune_ui/labs/screenshots.rs"),
         include_str!("../rune_ui/labs/recording.rs"),
         include_str!("../rune_ui/labs/screenshots/actions.rs"),
@@ -844,6 +872,7 @@ mod tests {
         include_str!("../rune_ui/onboarding_kit/stories.rs"),
         include_str!("../rune_ui/onboarding_kit/versus.rs"),
         include_str!("../rune_ui/output.rs"),
+        include_str!("../rune_ui/output/cleanup.rs"),
         include_str!("../rune_ui/screenshot_history.rs"),
         include_str!("../rune_ui/screenshot_history/actions.rs"),
         include_str!("../rune_ui/screenshot_history/view.rs"),
@@ -903,6 +932,8 @@ mod tests {
         include_str!("../rune_ui/capture/after_capture.rs"),
         #[cfg(hex_capture)]
         include_str!("../rune_ui/capture/annotate.rs"),
+        #[cfg(hex_capture)]
+        include_str!("../rune_ui/capture/intro.rs"),
         #[cfg(hex_capture)]
         include_str!("../rune_ui/capture_capsule/mod.rs"),
         #[cfg(hex_capture)]
@@ -1072,6 +1103,28 @@ mod tests {
         assert!(checked > 300, "only {checked} translated strings found");
     }
 
+    /// The screenshot editor's arrow style picker strings live outside
+    /// `SOURCES` and include enum-backed names, so check them directly.
+    #[test]
+    fn every_arrow_style_string_has_every_language() {
+        let table: std::collections::HashMap<_, _> = all_translations().copied().collect();
+        for english in [
+            "Arrow style",
+            "Style",
+            "Straight",
+            "Curved",
+            "Elbow",
+            "Start cap",
+            "End cap",
+            "None",
+            "Chevron",
+            "Triangle",
+            "Dot",
+        ] {
+            assert_every_language(&table, english);
+        }
+    }
+
     /// The refused-paste notice is looked up through a constant, not a `tr`
     /// literal at its call site, so its table entry is checked here.
     #[test]
@@ -1220,6 +1273,7 @@ mod tests {
     fn every_ocr_message_has_every_language() {
         let table: std::collections::HashMap<_, _> = all_translations().copied().collect();
         for english in [
+            "Preparing text recognition…",
             "Reading text…",
             "Text copied",
             "No text found",

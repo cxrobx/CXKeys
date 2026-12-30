@@ -328,6 +328,7 @@ final class FullKeyboardView: UIView {
         }
 
         plane.onKeyDown = { [weak self] _ in self?.keyFeedback() }
+        plane.onDeleteSlide = { [weak self] words in self?.showDeletedWords(words) }
         plane.onAccentMenuOpened = { [weak self] in self?.selectionFeedback() }
         engine.onSelectionStep = { [weak self] in self?.selectionFeedback() }
         engine.trackpadSelectionState.onHaptic = { [weak self] event in self?.trackpadHaptics.handle(event) }
@@ -402,6 +403,7 @@ final class FullKeyboardView: UIView {
             syncCommaPeriodKeys()
             syncNoCommaKey()
             syncBarTools()
+            plane.deleteSliderEnabled = initialSettings.deleteSlider
             refreshEmojiKey()
             refreshLanguageSignals()
             syncLanguage()

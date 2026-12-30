@@ -579,4 +579,54 @@ final class CXLayoutPreferencesTests: XCTestCase {
             XCTAssertEqual(view.engine.layout.stripToolsWidth, toolbar ? 0 : StripToolsView.cellWidth, "toolbar \(toolbar)")
         }
     }
+
+    /// Hex's Labs › Delete slider among CXKeys' own: the crossed-out words stay clear of the tools
+    /// and the classic row gives them the strip, the ruler keeps to its half at full thumb reach,
+    /// and a glass theme's keys leave with the row.
+    func testTheDeleteSliderFitsTheToolbarThumbReachAndGlass() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native glass requires iOS 26") }
+        CXLayoutPreferences(defaults: defaults).thumbReach = 1
+        let cases: [(CGFloat, KeyboardPosture, Bool)] = [
+            (390, .phone, true), (390, .phone, false), (669, .unfoldedTall, true), (951, .unfoldedWide, true),
+        ]
+        for (width, posture, persistent) in cases {
+            let label = "\(width) pt \(posture), persistent \(persistent)"
+            let view = mountedKeyboard(width: width, posture: posture, text: "See you Friday after ", persistent: persistent)
+            let plane = view.plane
+            plane.palette = FullKeyboardPalette(isDark: false, theme: .liquidGlass)
+            plane.deleteSliderEnabled = true
+            plane.layoutIfNeeded()
+            let glass = try XCTUnwrap(plane.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+            func hiddenKeys() -> Int { glass.contentView.subviews.filter(\.isHidden).count }
+            let delete = try XCTUnwrap(view.engine.layout.key(.delete)).frame
+            let step = view.engine.layout.letterWidth
+            func sample(_ words: CGFloat) -> TypingLogTouchSample {
+                TypingLogTouchSample(point: CGPoint(x: delete.midX - words * step, y: delete.midY), timestamp: 0)
+            }
+
+            plane.began(id: 1, sample: sample(0))
+            plane.moved(id: 1, sample: sample(2.2))
+            view.layoutIfNeeded()
+            plane.layoutIfNeeded()
+            XCTAssertNotNil(plane.deleteSlider, label)
+            XCTAssertFalse(view.stripView.deletedWords.isHidden, label)
+            XCTAssertEqual(view.stripView.alpha, 1, "the crossed-out words show at \(label)")
+            let words = view.stripView.deletedWords.convert(view.stripView.deletedWords.bounds, to: view)
+            XCTAssertGreaterThan(words.width, 80, label)
+            XCTAssertEqual(view.cxToolbar.isHidden, !persistent, label)
+            if persistent { XCTAssertFalse(words.intersects(view.cxToolbar.frame), "clear of the tools at \(label)") }
+            if view.engine.layout.isSplit {
+                XCTAssertTrue(plane.deleteSliderKeys.allSatisfy { $0.midX > width / 2 }, "not the other half's keys")
+            }
+            XCTAssertGreaterThan(plane.deleteSliderKeys.count, 3, label)
+            XCTAssertEqual(hiddenKeys(), plane.deleteSliderKeys.count, "no glass under the ruler at \(label)")
+            attachPicture(of: view, named: "Delete slider at \(label)")
+
+            plane.ended(id: 1, sample: sample(2.2))
+            view.layoutIfNeeded()
+            plane.layoutIfNeeded()
+            XCTAssertEqual(hiddenKeys(), 0, "the glass comes back at \(label)")
+            XCTAssertTrue(view.stripView.deletedWords.isHidden, label)
+        }
+    }
 }

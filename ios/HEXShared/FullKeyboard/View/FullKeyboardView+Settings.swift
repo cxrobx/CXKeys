@@ -182,6 +182,7 @@ extension FullKeyboardView {
             syncRowOneNumbers()
             syncBarTools()
             syncCXLayout()
+            plane.deleteSliderEnabled = kbSettings.deleteSlider
             refreshEmojiKey()
             let wantsAutocorrect = kbSettings.autocorrect
             if engine.autocorrect.isEnabled != wantsAutocorrect {

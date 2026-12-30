@@ -72,7 +72,7 @@ extension FullKeyboardView {
             || emojiPanel != nil || clipboardPanel != nil || selectionTookStrip
             || cxToolbar.actions.isEmpty || placement.frame.width <= 0 || placement.frame.height <= 0
         let persistent = placement.kind != .classic
-        let shows = !blocked && (persistent ? !stripBlocksTools : stripIsIdle)
+        let shows = !blocked && (persistent ? !stripBlocksTools : stripIsIdle && !stripView.showsDeletedWords)
         if !shows || !persistent { cxToolbarState.trayOpen = false }
         let tray = shows && cxToolbarState.trayOpen
 
@@ -102,6 +102,13 @@ extension FullKeyboardView {
         guard covers != cxToolbarState.coversStrip else { return }
         cxToolbarState.coversStrip = covers
         stripView.alpha = covers ? 0 : 1
+    }
+
+    /// Labs › Delete slider crosses words out in the strip: the classic toolbar gives it back meanwhile.
+    func showDeletedWords(_ words: [String]?) {
+        let shown = stripView.showsDeletedWords
+        stripView.showDeletedWords(words)
+        if stripView.showsDeletedWords != shown { refreshToolbar() }
     }
 
     /// Gives the strip what the toolbar leaves of it: slots squeezed into the rest, the middle

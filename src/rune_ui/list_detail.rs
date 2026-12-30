@@ -597,7 +597,7 @@ pub(super) fn settings_body(p: Paint, key: &str, content: El) -> El {
 pub(super) fn pane_scroll(p: Paint, key: &str, content: El, (top, bottom): (f32, f32)) -> El {
     let gap = tune!(p, title_gap, TITLE_GAP);
     let fade = gap.min(top);
-    faded_body(p.k, key, content.mt(gap - fade), (fade, bottom))
+    faded_body(p.k, key, content.mt(gap - fade), (fade, bottom)).w_full()
 }
 
 /// A [`scroll_body`] with its own top and bottom fades, and a scroll bar to
