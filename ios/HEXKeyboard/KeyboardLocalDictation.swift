@@ -329,6 +329,8 @@ final class KeyboardLocalDictation {
     private func canOpenMicrophone(_ microphone: MicrophoneChoice) -> Bool {
         KeyboardMicStandbySettings().isEnabled && Self.isSupported && !isActive && !keyboardHiding
             && microphone != .bluetooth && Self.microphoneAllowed
+            // A meeting recording in the app would lose the microphone to it (Labs › Meetings).
+            && !MeetingMicrophoneLease.isActive()
             && capture != nil && capture === Self.sharedCapture
             && Self.ownership.canAcquire(by: ownerID)
     }
@@ -675,6 +677,11 @@ final class KeyboardLocalDictation {
     @discardableResult
     private func begin(in host: UIView, microphone: MicrophoneChoice, pressedAt: TimeInterval?, armed: Bool) -> String? {
         let log = KeyboardProbeLog.shared
+        guard !MeetingMicrophoneLease.isActive() else {
+            log.write("start(web\(armed ? ", touch-down" : "")): blocked by active meeting")
+            setSession(.failed(message: MeetingMicrophoneLease.message, until: Date().timeIntervalSince1970 + 6))
+            return nil
+        }
         let appAllowed = KeyboardBridge().appMicrophoneAllowed
         guard Self.microphoneAllowed else {
             log.write("start(web\(armed ? ", touch-down" : "")): mic=\(Self.describe(AVAudioApplication.shared.recordPermission)) app=no")

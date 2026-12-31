@@ -59,7 +59,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>CXKeys turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.</string>
+	<string>CXKeys turns what you say into text on this iPhone. Dictation audio never leaves it and is deleted once it's transcribed.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CXKeys uses Apple's on-device speech recognition to turn what you say into text. Audio stays on your device.</string>
 	<key>NSSupportsLiveActivities</key>
