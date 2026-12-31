@@ -28,15 +28,17 @@ send() {
 build() {
   [ -d "$WT" ] || die "Nothing to build. Start with: fork/sync.sh merge"
   if merging || [ -n "$(wt diff HEAD --name-only -- ios app ":!$PROJ")" ]; then die "Commit first, with: fork/sync.sh verify"; fi
-  local tree phone last next code=0 log="$OUT/build.log"
+  local tree phone last next code=0 log="$OUT/build.log" destination="platform=iOS,id=$CXKEYS_DEVICE_UDID"
   tree="$(app_tree "$WT" HEAD)"
   phone="$(on_phone)"; last="$(cat "$STATE/last-build" 2> /dev/null || echo 0)"
   next=$(( (${phone:-0} > last ? ${phone:-0} : last) + 1 ))
   [ "$next" -gt 1 ] || die "Can't tell which build number comes next: the phone is unreachable and $STATE/last-build is missing."
+  # Xcode refuses a phone it can't reach. Signing doesn't need it: the profile already lists it.
+  [ -n "$phone" ] || destination="generic/platform=iOS"
   (cd "$WT/ios" && xcodegen generate --quiet --use-cache)
   say "CXKeys build $next (log: $log)"
   (cd "$WT/ios" && CX_XCODEBUILD_LOCK_WAIT="${CX_XCODEBUILD_LOCK_WAIT:-6000}" xcodebuild -project HEXMobile.xcodeproj -scheme "$SCHEME" -configuration Release \
-    -destination "platform=iOS,id=$CXKEYS_DEVICE_UDID" -derivedDataPath "$OUT/dd" -allowProvisioningUpdates \
+    -destination "$destination" -derivedDataPath "$OUT/dd" -allowProvisioningUpdates \
     -authenticationKeyPath "$CXKEYS_ASC_KEY_PATH" -authenticationKeyID "$CXKEYS_ASC_KEY_ID" \
     -authenticationKeyIssuerID "$CXKEYS_ASC_ISSUER_ID" DEVELOPMENT_TEAM="$CXKEYS_TEAM_ID" \
     CURRENT_PROJECT_VERSION="$next" build) > "$log" 2>&1 || code=$?
